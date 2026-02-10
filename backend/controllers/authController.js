@@ -1,6 +1,8 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const ParticipantProfile = require("../models/Participant");
+const OrganizerProfile = require("../models/Organizer");
             
 const signToken = (user) => {
   const secret = process.env.JWT_SECRET;
@@ -20,10 +22,10 @@ const signToken = (user) => {
 
 const register = async (req, res) => {
   try {
-    const { name, email, password } = req.body || {};
+    const { firstName, lastName, email, password, contactNumber, collegeName } = req.body || {};
 
-    if (!name || !email || !password) {
-      return res.status(400).json({ message: "Name, email, and password are required" });
+    if (!firstName || !lastName || !email || !password) {
+      return res.status(400).json({ message: "First name, last name, email, and password are required" });
     }
 
     const normalizedEmail = email.toLowerCase().trim();
@@ -33,14 +35,40 @@ const register = async (req, res) => {
       return res.status(409).json({ message: "Email already registered" });
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    // Determine participant type based on email domain
+    const isIIITEmail = normalizedEmail.endsWith("@iiit.ac.in") || normalizedEmail.endsWith("@students.iiit.ac.in") || normalizedEmail.endsWith("@research.iiit.ac.in");
+    const participantType = isIIITEmail ? "IIIT" : "Non-IIIT";
+    
+    // Validate college name for non-IIIT participants
+    if (!isIIITEmail && !collegeName) {
+      return res.status(400).json({ message: "College/Organization name is required for non-IIIT participants" });
+    }
 
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    // Create user
     const user = await User.create({
-      name: name.trim(),
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
       email: normalizedEmail,
-      passwordHash,
+      password: hashedPassword,
       role: "participant",
+      contactNumber: contactNumber || "",
     });
+
+    // Create participant profile
+    const participantProfile = await ParticipantProfile.create({
+      user: user._id,
+      participantType,
+      collegeName: isIIITEmail ? "IIIT Hyderabad" : collegeName.trim(),
+      interests: [],
+      followedClubs: [],
+      onboardingComplete: false,
+    });
+
+    // Link profile to user
+    user.participantProfile = participantProfile._id;
+    await user.save();
 
     const token = signToken(user);
 
@@ -48,9 +76,12 @@ const register = async (req, res) => {
       token,
       user: {
         id: user._id,
-        name: user.name,
+        firstName: user.firstName,
+        lastName: user.lastName,
         email: user.email,
         role: user.role,
+        participantType,
+        onboardingComplete: false,
       },
     });
   } catch (error) {
@@ -67,27 +98,41 @@ const login = async (req, res) => {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
-    const user = await User.findOne({ email: normalizedEmail }).select("+passwordHash");
+    const user = await User.findOne({ email: normalizedEmail })
+      .populate('participantProfile')
+      .populate('organizerProfile');
 
     if (!user) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
-    const matches = await bcrypt.compare(password, user.passwordHash);
+    const matches = await bcrypt.compare(password, user.password);
     if (!matches) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
     const token = signToken(user);
 
+    const userResponse = {
+      id: user._id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      role: user.role,
+    };
+
+    // Add role-specific data
+    if (user.role === 'participant' && user.participantProfile) {
+      userResponse.participantType = user.participantProfile.participantType;
+      userResponse.onboardingComplete = user.participantProfile.onboardingComplete;
+    } else if (user.role === 'organizer' && user.organizerProfile) {
+      userResponse.organizerName = user.firstName + ' ' + user.lastName;
+      userResponse.category = user.organizerProfile.category;
+    }
+
     return res.status(200).json({
       token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
+      user: userResponse,
     });
   } catch (error) {
     return res.status(500).json({ message: error.message || "Login failed" });

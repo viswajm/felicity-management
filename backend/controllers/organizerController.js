@@ -1,0 +1,345 @@
+const User = require("../models/User");
+const OrganizerProfile = require("../models/Organizer");
+const Event = require("../models/Event");
+const Registration = require("../models/Registration");
+const bcrypt = require("bcrypt");
+
+// Get organizer profile
+const getProfile = async (req, res) => {
+  try {
+    const user = await User.findById(req.user.sub).populate('organizerProfile');
+    
+    if (!user || !user.organizerProfile) {
+      return res.status(404).json({ message: "Profile not found" });
+    }
+
+    const profile = user.organizerProfile;
+    
+    return res.status(200).json({
+      organizer: {
+        id: user._id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        contactNumber: user.contactNumber,
+        category: profile.category,
+        description: profile.description,
+        contactEmail: profile.contactEmail,
+        discordWebhook: profile.discordWebhook,
+        isApproved: profile.isApproved
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch profile" });
+  }
+};
+
+// Update organizer profile
+const updateProfile = async (req, res) => {
+  try {
+    const { firstName, lastName, contactNumber, category, description, contactEmail, discordWebhook } = req.body;
+
+    const user = await User.findById(req.user.sub);
+    
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Update user fields
+    if (firstName) user.firstName = firstName.trim();
+    if (lastName) user.lastName = lastName.trim();
+    if (contactNumber) user.contactNumber = contactNumber.trim();
+    
+    await user.save();
+
+    // Update organizer profile
+    const profile = await OrganizerProfile.findById(user.organizerProfile);
+    
+    if (!profile) {
+      return res.status(404).json({ message: "Profile not found" });
+    }
+
+    if (category) profile.category = category.trim();
+    if (description) profile.description = description.trim();
+    if (contactEmail) profile.contactEmail = contactEmail.trim();
+    if (discordWebhook !== undefined) profile.discordWebhook = discordWebhook;
+    
+    await profile.save();
+
+    return res.status(200).json({ message: "Profile updated successfully" });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to update profile" });
+  }
+};
+
+// Get event participants (for a specific event)
+const getEventParticipants = async (req, res) => {
+  try {
+    const { eventId } = req.params;
+    const { search, status } = req.query;
+
+    const event = await Event.findById(eventId);
+    
+    if (!event) {
+      return res.status(404).json({ message: "Event not found" });
+    }
+
+    // Check if user is the organizer
+    if (event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: "You are not authorized to view participants for this event" });
+    }
+
+    const query = { event: eventId };
+    
+    if (status) {
+      query.status = status;
+    }
+
+    let registrations = await Registration.find(query)
+      .populate('participant', 'firstName lastName email contactNumber')
+      .sort({ registrationDate: -1 });
+
+    // Apply search filter
+    if (search) {
+      const searchLower = search.toLowerCase();
+      registrations = registrations.filter(reg => 
+        reg.participant.firstName.toLowerCase().includes(searchLower) ||
+        reg.participant.lastName.toLowerCase().includes(searchLower) ||
+        reg.participant.email.toLowerCase().includes(searchLower)
+      );
+    }
+
+    const participants = registrations.map(reg => ({
+      id: reg._id,
+      participantName: `${reg.participant.firstName} ${reg.participant.lastName}`,
+      email: reg.participant.email,
+      contactNumber: reg.participant.contactNumber,
+      registrationDate: reg.registrationDate,
+      ticketId: reg.ticketId,
+      paymentStatus: reg.paymentStatus,
+      paymentAmount: reg.paymentAmount,
+      status: reg.status,
+      attended: reg.attended,
+      attendanceTimestamp: reg.attendanceTimestamp,
+      formResponses: reg.formResponses,
+      merchandiseVariant: reg.merchandiseVariant,
+      quantity: reg.quantity
+    }));
+
+    return res.status(200).json({ 
+      participants,
+      count: participants.length
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch participants" });
+  }
+};
+
+// Get event analytics
+const getEventAnalytics = async (req, res) => {
+  try {
+    const { eventId } = req.params;
+
+    const event = await Event.findById(eventId);
+    
+    if (!event) {
+      return res.status(404).json({ message: "Event not found" });
+    }
+
+    // Check if user is the organizer
+    if (event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: "You are not authorized to view analytics for this event" });
+    }
+
+    const totalRegistrations = await Registration.countDocuments({ 
+      event: eventId,
+      status: { $in: ['Registered', 'Completed'] }
+    });
+
+    const attendedCount = await Registration.countDocuments({ 
+      event: eventId,
+      attended: true
+    });
+
+    const cancelledCount = await Registration.countDocuments({ 
+      event: eventId,
+      status: 'Cancelled'
+    });
+
+    const revenue = await Registration.aggregate([
+      {
+        $match: {
+          event: event._id,
+          paymentStatus: 'Completed'
+        }
+      },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: '$paymentAmount' }
+        }
+      }
+    ]);
+
+    const totalRevenue = revenue.length > 0 ? revenue[0].total : 0;
+
+    return res.status(200).json({
+      analytics: {
+        totalRegistrations,
+        attendedCount,
+        cancelledCount,
+        totalRevenue,
+        attendanceRate: totalRegistrations > 0 ? (attendedCount / totalRegistrations * 100).toFixed(2) : 0
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch analytics" });
+  }
+};
+
+// Export participants as CSV
+const exportParticipantsCSV = async (req, res) => {
+  try {
+    const { eventId } = req.params;
+
+    const event = await Event.findById(eventId);
+    
+    if (!event) {
+      return res.status(404).json({ message: "Event not found" });
+    }
+
+    // Check if user is the organizer
+    if (event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: "You are not authorized to export participants for this event" });
+    }
+
+    const registrations = await Registration.find({ event: eventId })
+      .populate('participant', 'firstName lastName email contactNumber')
+      .sort({ registrationDate: -1 });
+
+    // Build CSV content
+    const headers = ['Ticket ID', 'Name', 'Email', 'Contact Number', 'Registration Date', 'Payment Status', 'Amount', 'Status', 'Attended'];
+    const csvRows = [headers.join(',')];
+
+    registrations.forEach(reg => {
+      const row = [
+        reg.ticketId,
+        `"${reg.participant.firstName} ${reg.participant.lastName}"`,
+        reg.participant.email,
+        reg.participant.contactNumber || '',
+        new Date(reg.registrationDate).toISOString(),
+        reg.paymentStatus,
+        reg.paymentAmount || 0,
+        reg.status,
+        reg.attended ? 'Yes' : 'No'
+      ];
+      csvRows.push(row.join(','));
+    });
+
+    const csvContent = csvRows.join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="participants_${eventId}_${Date.now()}.csv"`);
+    
+    return res.status(200).send(csvContent);
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to export participants" });
+  }
+};
+
+// Get organizer dashboard summary
+const getDashboardSummary = async (req, res) => {
+  try {
+    const organizerId = req.user.sub;
+
+    // Get all events count by status
+    const draftCount = await Event.countDocuments({ organizer: organizerId, status: 'Draft' });
+    const publishedCount = await Event.countDocuments({ organizer: organizerId, status: 'Published' });
+    const ongoingCount = await Event.countDocuments({ organizer: organizerId, status: 'Ongoing' });
+    const completedCount = await Event.countDocuments({ organizer: organizerId, status: 'Completed' });
+
+    // Get total registrations across all events
+    const events = await Event.find({ organizer: organizerId }).select('_id');
+    const eventIds = events.map(e => e._id);
+
+    const totalRegistrations = await Registration.countDocuments({
+      event: { $in: eventIds },
+      status: { $in: ['Registered', 'Completed'] }
+    });
+
+    // Get total revenue
+    const revenueData = await Registration.aggregate([
+      {
+        $match: {
+          event: { $in: eventIds },
+          paymentStatus: 'Completed'
+        }
+      },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: '$paymentAmount' }
+        }
+      }
+    ]);
+
+    const totalRevenue = revenueData.length > 0 ? revenueData[0].total : 0;
+
+    return res.status(200).json({
+      summary: {
+        events: {
+          draft: draftCount,
+          published: publishedCount,
+          ongoing: ongoingCount,
+          completed: completedCount,
+          total: draftCount + publishedCount + ongoingCount + completedCount
+        },
+        totalRegistrations,
+        totalRevenue
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch dashboard summary" });
+  }
+};
+
+// Change password
+const changePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: "Current password and new password are required" });
+    }
+
+    const user = await User.findById(req.user.sub);
+    
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Verify current password
+    const matches = await bcrypt.compare(currentPassword, user.password);
+    if (!matches) {
+      return res.status(401).json({ message: "Current password is incorrect" });
+    }
+
+    // Hash and save new password
+    user.password = await bcrypt.hash(newPassword, 10);
+    await user.save();
+
+    return res.status(200).json({ message: "Password changed successfully" });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to change password" });
+  }
+};
+
+module.exports = {
+  getProfile,
+  updateProfile,
+  getEventParticipants,
+  getEventAnalytics,
+  exportParticipantsCSV,
+  getDashboardSummary,
+  changePassword
+};

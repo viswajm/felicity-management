@@ -1,42 +1,42 @@
 mongoose = require('mongoose');
 
-const eventSchema = new mongoose.Schema({
-  title: { type: String, required: true },
-  description: { type: String, required: true },
-  organizer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  eventType: { type: String, enum: ['Normal', 'Merchandise'], required: true },
+const registrationSchema = new mongoose.Schema({
+  participant: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  event: { type: mongoose.Schema.Types.ObjectId, ref: 'Event', required: true },
+  
+  // Ticket Information
+  ticketId: { type: String, required: true, unique: true },
+  qrCode: { type: String },
+  
+  // Registration Details
   status: { 
     type: String, 
-    enum: ['Draft', 'Published', 'Ongoing', 'Closed', 'Completed'], 
-    default: 'Draft' 
+    enum: ['Registered', 'Completed', 'Cancelled', 'Rejected'], 
+    default: 'Registered' 
   },
+  registrationDate: { type: Date, default: Date.now },
   
-  // Logistics
-  eligibility: { type: String },
-  registrationDeadline: { type: Date, required: true },
-  startDate: { type: Date },
-  endDate: { type: Date },
-  registrationLimit: { type: Number }, // Total capacity
-  registrationFee: { type: Number, default: 0 },
-  tags: [{ type: String }],
-
-  // --- Normal Event Specifics ---
-  customFormSchema: [{
-    label: String,        // e.g., "T-shirt Size"
-    fieldType: String,    // "text", "dropdown", "file", "checkbox"
-    required: { type: Boolean, default: false },
-    options: [String]     // For dropdowns
-  }],
-
-  // --- Merchandise Specifics ---
-  merchandiseDetails: {
-    attributes: [{ 
-      name: String,       // e.g., "Size"
-      values: [String]    // e.g., ["S", "M", "L", "XL"]
-    }],
-    stockQuantity: { type: Number },
-    purchaseLimitPerUser: { type: Number, default: 1 }
-  }
+  // Custom Form Responses (for Normal Events)
+  formResponses: { type: mongoose.Schema.Types.Mixed }, // Stores dynamic form data
+  
+  // Merchandise Purchase Details
+  merchandiseVariant: { type: mongoose.Schema.Types.Mixed }, // e.g., { size: "L", color: "Red" }
+  quantity: { type: Number, default: 1 },
+  
+  // Payment
+  paymentStatus: { 
+    type: String, 
+    enum: ['Pending', 'Completed', 'Failed', 'Refunded'], 
+    default: 'Pending' 
+  },
+  paymentAmount: { type: Number },
+  
+  // Attendance Tracking (basic feature for event management)
+  attended: { type: Boolean, default: false },
+  attendanceTimestamp: { type: Date }
 }, { timestamps: true });
 
-module.exports = mongoose.model('Event', eventSchema);
+// Compound index to prevent duplicate registrations
+registrationSchema.index({ participant: 1, event: 1 }, { unique: true });
+
+module.exports = mongoose.model('Registration', registrationSchema);

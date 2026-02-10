@@ -8,7 +8,8 @@ dotenv.config();
 const seedAdmin = async () => {
   const adminEmail = process.env.ADMIN_EMAIL;
   const adminPassword = process.env.ADMIN_PASSWORD;
-  const adminName = process.env.ADMIN_NAME || "Admin";
+  const adminFirstName = process.env.ADMIN_FIRST_NAME || "System";
+  const adminLastName = process.env.ADMIN_LAST_NAME || "Admin";
 
   if (!adminEmail || !adminPassword) {
     console.error("ADMIN_EMAIL and ADMIN_PASSWORD must be set in .env");
@@ -23,12 +24,13 @@ const seedAdmin = async () => {
     process.exit(0);
   }
 
-  const passwordHash = await bcrypt.hash(adminPassword, 10);
+  const hashedPassword = await bcrypt.hash(adminPassword, 10);
 
   await User.create({
-    name: adminName,
+    firstName: adminFirstName,
+    lastName: adminLastName,
     email: adminEmail.toLowerCase().trim(),
-    passwordHash,
+    password: hashedPassword,
     role: "admin",
   });
 

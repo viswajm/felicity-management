@@ -1,0 +1,304 @@
+const Event = require("../models/Event");
+const Registration = require("../models/Registration");
+const User = require("../models/User");
+const crypto = require("crypto");
+
+// Create a new event (Organizer only)
+const createEvent = async (req, res) => {
+  try {
+    const { title, description, eventType, eligibility, registrationDeadline, startDate, endDate, registrationLimit, registrationFee, tags, customFormSchema, merchandiseDetails } = req.body;
+
+    if (!title || !description || !eventType || !registrationDeadline) {
+      return res.status(400).json({ message: "Title, description, event type, and registration deadline are required" });
+    }
+
+    const event = await Event.create({
+      title,
+      description,
+      organizer: req.user.sub,
+      eventType,
+      eligibility,
+      registrationDeadline: new Date(registrationDeadline),
+      startDate: startDate ? new Date(startDate) : null,
+      endDate: endDate ? new Date(endDate) : null,
+      registrationLimit,
+      registrationFee: registrationFee || 0,
+      tags: tags || [],
+      customFormSchema: eventType === 'Normal' ? customFormSchema : [],
+      merchandiseDetails: eventType === 'Merchandise' ? merchandiseDetails : {},
+      status: 'Draft'
+    });
+
+    return res.status(201).json({ message: "Event created successfully", event });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to create event" });
+  }
+};
+
+// Get all events with filters
+const getAllEvents = async (req, res) => {
+  try {
+    const { search, eventType, eligibility, startDate, endDate, organizerId, status, limit = 50 } = req.query;
+    
+    const query = { status: { $in: ['Published', 'Ongoing'] } }; // Default: show only published/ongoing events
+
+    // Admin/Organizer can see drafts too
+    if (req.user && (req.user.role === 'admin' || req.user.role === 'organizer')) {
+      delete query.status;
+      if (status) {
+        query.status = status;
+      }
+    }
+
+    // Search by title or description
+    if (search) {
+      query.$or = [
+        { title: { $regex: search, $options: 'i' } },
+        { description: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    if (eventType) {
+      query.eventType = eventType;
+    }
+
+    if (eligibility) {
+      query.eligibility = eligibility;
+    }
+
+    if (startDate || endDate) {
+      query.startDate = {};
+      if (startDate) query.startDate.$gte = new Date(startDate);
+      if (endDate) query.startDate.$lte = new Date(endDate);
+    }
+
+    if (organizerId) {
+      query.organizer = organizerId;
+    }
+
+    const events = await Event.find(query)
+      .populate('organizer', 'firstName lastName email')
+      .sort({ createdAt: -1 })
+      .limit(parseInt(limit));
+
+    return res.status(200).json({ events, count: events.length });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch events" });
+  }
+};
+
+// Get trending events (top 5 in last 24 hours based on registrations)
+const getTrendingEvents = async (req, res) => {
+  try {
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    
+    const trending = await Registration.aggregate([
+      {
+        $match: {
+          registrationDate: { $gte: yesterday },
+          status: 'Registered'
+        }
+      },
+      {
+        $group: {
+          _id: '$event',
+          count: { $sum: 1 }
+        }
+      },
+      {
+        $sort: { count: -1 }
+      },
+      {
+        $limit: 5
+      }
+    ]);
+
+    const eventIds = trending.map(t => t._id);
+    const events = await Event.find({ _id: { $in: eventIds }, status: { $in: ['Published', 'Ongoing'] } })
+      .populate('organizer', 'firstName lastName');
+
+    return res.status(200).json({ events });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch trending events" });
+  }
+};
+
+// Get single event by ID
+const getEventById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const event = await Event.findById(id).populate('organizer', 'firstName lastName email');
+    
+    if (!event) {
+      return res.status(404).json({ message: "Event not found" });
+    }
+
+    // Get registration count
+    const registrationCount = await Registration.countDocuments({ event: id, status: 'Registered' });
+    
+    // Check if current user has registered
+    let isRegistered = false;
+    if (req.user && req.user.role === 'participant') {
+      const registration = await Registration.findOne({ event: id, participant: req.user.sub });
+      isRegistered = !!registration;
+    }
+
+    return res.status(200).json({ 
+      event, 
+      registrationCount,
+      isRegistered
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch event" });
+  }
+};
+
+// Update event (Organizer only, with restrictions based on status)
+const updateEvent = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const updates = req.body;
+
+    const event = await Event.findById(id);
+    
+    if (!event) {
+      return res.status(404).json({ message: "Event not found" });
+    }
+
+    // Check if user is the organizer
+    if (event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: "You are not authorized to update this event" });
+    }
+
+    // Apply editing restrictions based on status
+    if (event.status === 'Draft') {
+      // Draft: free edits
+      Object.assign(event, updates);
+    } else if (event.status === 'Published') {
+      // Published: limited edits - description, deadline, limit, status
+      const allowedFields = ['description', 'registrationDeadline', 'registrationLimit', 'status'];
+      allowedFields.forEach(field => {
+        if (updates[field] !== undefined) {
+          event[field] = updates[field];
+        }
+      });
+    } else if (event.status === 'Ongoing' || event.status === 'Completed') {
+      // Ongoing/Completed: only status change allowed
+      if (updates.status) {
+        event.status = updates.status;
+      }
+    }
+
+    await event.save();
+
+    return res.status(200).json({ message: "Event updated successfully", event });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to update event" });
+  }
+};
+
+// Delete event (Organizer only, only if no registrations)
+const deleteEvent = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const event = await Event.findById(id);
+    
+    if (!event) {
+      return res.status(404).json({ message: "Event not found" });
+    }
+
+    // Check if user is the organizer
+    if (event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: "You are not authorized to delete this event" });
+    }
+
+    // Check if there are any registrations
+    const registrationCount = await Registration.countDocuments({ event: id });
+    if (registrationCount > 0) {
+      return res.status(400).json({ message: "Cannot delete event with existing registrations" });
+    }
+
+    await Event.findByIdAndDelete(id);
+
+    return res.status(200).json({ message: "Event deleted successfully" });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to delete event" });
+  }
+};
+
+// Get events for a specific organizer (their dashboard)
+const getOrganizerEvents = async (req, res) => {
+  try {
+    const organizerId = req.user.sub;
+    
+    const events = await Event.find({ organizer: organizerId })
+      .sort({ createdAt: -1 });
+
+    // Get registration counts and revenue for each event
+    const eventsWithStats = await Promise.all(events.map(async (event) => {
+      const registrations = await Registration.countDocuments({ 
+        event: event._id, 
+        status: { $in: ['Registered', 'Completed'] }
+      });
+      
+      const completedRegistrations = await Registration.countDocuments({ 
+        event: event._id, 
+        status: 'Completed'
+      });
+
+      const revenue = registrations * (event.registrationFee || 0);
+
+      return {
+        ...event.toObject(),
+        registrations,
+        completedRegistrations,
+        revenue
+      };
+    }));
+
+    return res.status(200).json({ events: eventsWithStats });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch organizer events" });
+  }
+};
+
+// Publish an event (change status from Draft to Published)
+const publishEvent = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const event = await Event.findById(id);
+    
+    if (!event) {
+      return res.status(404).json({ message: "Event not found" });
+    }
+
+    if (event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: "You are not authorized to publish this event" });
+    }
+
+    if (event.status !== 'Draft') {
+      return res.status(400).json({ message: "Only draft events can be published" });
+    }
+
+    event.status = 'Published';
+    await event.save();
+
+    return res.status(200).json({ message: "Event published successfully", event });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to publish event" });
+  }
+};
+
+module.exports = {
+  createEvent,
+  getAllEvents,
+  getTrendingEvents,
+  getEventById,
+  updateEvent,
+  deleteEvent,
+  getOrganizerEvents,
+  publishEvent
+};

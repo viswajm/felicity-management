@@ -11,11 +11,17 @@ const PORT = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json());
 
+// Routes
+
 app.get("/health", (req, res) => {
 	res.status(200).json({ status: "ok" });
-});
+});		// Health checkup route
 
-app.use("/auth", require("./routes/auth"));
+app.use("/auth", require("./routes/auth"));	// Authentication routes
+app.use("/events", require("./routes/events"));	// Event management routes
+app.use("/participants", require("./routes/participants"));	// Participant-specific routes
+app.use("/organizers", require("./routes/organizers"));	// Organizer-specific routes
+app.use("/admin", require("./routes/admin"));	// Admin-specific routes
 
 const startServer = async () => {
 	await connectDb();

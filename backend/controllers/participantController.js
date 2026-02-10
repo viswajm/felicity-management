@@ -1,0 +1,414 @@
+const User = require("../models/User");
+const ParticipantProfile = require("../models/Participant");
+const Registration = require("../models/Registration");
+const Event = require("../models/Event");
+const OrganizerProfile = require("../models/Organizer");
+const bcrypt = require("bcrypt");
+const crypto = require("crypto");
+
+// Get participant profile
+const getProfile = async (req, res) => {
+  try {
+    const user = await User.findById(req.user.sub).populate('participantProfile');
+    
+    if (!user || !user.participantProfile) {
+      return res.status(404).json({ message: "Profile not found" });
+    }
+
+    const profile = user.participantProfile;
+    
+    return res.status(200).json({
+      user: {
+        id: user._id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        contactNumber: user.contactNumber,
+        participantType: profile.participantType,
+        collegeName: profile.collegeName,
+        interests: profile.interests,
+        followedClubs: profile.followedClubs,
+        onboardingComplete: profile.onboardingComplete
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch profile" });
+  }
+};
+
+// Update participant profile
+const updateProfile = async (req, res) => {
+  try {
+    const { firstName, lastName, contactNumber, collegeName, interests, followedClubs } = req.body;
+
+    const user = await User.findById(req.user.sub);
+    
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Update user fields
+    if (firstName) user.firstName = firstName.trim();
+    if (lastName) user.lastName = lastName.trim();
+    if (contactNumber) user.contactNumber = contactNumber.trim();
+    
+    await user.save();
+
+    // Update participant profile
+    const profile = await ParticipantProfile.findById(user.participantProfile);
+    
+    if (!profile) {
+      return res.status(404).json({ message: "Profile not found" });
+    }
+
+    if (collegeName && profile.participantType === 'Non-IIIT') {
+      profile.collegeName = collegeName.trim();
+    }
+    if (interests !== undefined) profile.interests = interests;
+    if (followedClubs !== undefined) profile.followedClubs = followedClubs;
+    
+    await profile.save();
+
+    return res.status(200).json({ message: "Profile updated successfully" });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to update profile" });
+  }
+};
+
+// Complete onboarding (set preferences)
+const completeOnboarding = async (req, res) => {
+  try {
+    const { interests, followedClubs } = req.body;
+
+    const user = await User.findById(req.user.sub);
+    const profile = await ParticipantProfile.findById(user.participantProfile);
+    
+    if (!profile) {
+      return res.status(404).json({ message: "Profile not found" });
+    }
+
+    profile.interests = interests || [];
+    profile.followedClubs = followedClubs || [];
+    profile.onboardingComplete = true;
+    
+    await profile.save();
+
+    return res.status(200).json({ message: "Onboarding completed successfully" });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to complete onboarding" });
+  }
+};
+
+// Get participant dashboard
+const getDashboard = async (req, res) => {
+  try {
+    const participantId = req.user.sub;
+    const now = new Date();
+
+    // Get all registrations for this participant
+    const registrations = await Registration.find({ participant: participantId })
+      .populate({
+        path: 'event',
+        populate: {
+          path: 'organizer',
+          select: 'firstName lastName'
+        }
+      })
+      .sort({ registrationDate: -1 });
+
+    // Separate into categories
+    const upcoming = registrations.filter(reg => 
+      reg.event && 
+      reg.status === 'Registered' && 
+      reg.event.startDate && 
+      new Date(reg.event.startDate) > now
+    );
+
+    const normal = registrations.filter(reg => 
+      reg.event && reg.event.eventType === 'Normal'
+    );
+
+    const merchandise = registrations.filter(reg => 
+      reg.event && reg.event.eventType === 'Merchandise'
+    );
+
+    const completed = registrations.filter(reg => 
+      reg.status === 'Completed' || 
+      (reg.event && reg.event.status === 'Completed')
+    );
+
+    const cancelledOrRejected = registrations.filter(reg => 
+      reg.status === 'Cancelled' || reg.status === 'Rejected'
+    );
+
+    return res.status(200).json({
+      upcoming,
+      normal,
+      merchandise,
+      completed,
+      cancelledOrRejected
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch dashboard" });
+  }
+};
+
+// Register for an event
+const registerForEvent = async (req, res) => {
+  try {
+    const { eventId, formResponses, merchandiseVariant, quantity } = req.body;
+
+    if (!eventId) {
+      return res.status(400).json({ message: "Event ID is required" });
+    }
+
+    const event = await Event.findById(eventId);
+    
+    if (!event) {
+      return res.status(404).json({ message: "Event not found" });
+    }
+
+    // Check if event is open for registration
+    if (event.status !== 'Published' && event.status !== 'Ongoing') {
+      return res.status(400).json({ message: "Event is not open for registration" });
+    }
+
+    // Check registration deadline
+    if (new Date() > new Date(event.registrationDeadline)) {
+      return res.status(400).json({ message: "Registration deadline has passed" });
+    }
+
+    // Check if already registered
+    const existingRegistration = await Registration.findOne({
+      participant: req.user.sub,
+      event: eventId
+    });
+
+    if (existingRegistration) {
+      return res.status(400).json({ message: "You are already registered for this event" });
+    }
+
+    // Check registration limit
+    const currentRegistrations = await Registration.countDocuments({
+      event: eventId,
+      status: 'Registered'
+    });
+
+    if (event.registrationLimit && currentRegistrations >= event.registrationLimit) {
+      return res.status(400).json({ message: "Registration limit reached" });
+    }
+
+    // For merchandise, check stock
+    if (event.eventType === 'Merchandise') {
+      const requestedQty = quantity || 1;
+      if (event.merchandiseDetails.stockQuantity < requestedQty) {
+        return res.status(400).json({ message: "Insufficient stock available" });
+      }
+
+      // Check purchase limit per user
+      if (event.merchandiseDetails.purchaseLimitPerUser && requestedQty > event.merchandiseDetails.purchaseLimitPerUser) {
+        return res.status(400).json({ message: `Maximum ${event.merchandiseDetails.purchaseLimitPerUser} items per user` });
+      }
+
+      // Decrement stock
+      event.merchandiseDetails.stockQuantity -= requestedQty;
+      await event.save();
+    }
+
+    // Generate ticket ID
+    const ticketId = `TKT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+
+    // Create registration
+    const registration = await Registration.create({
+      participant: req.user.sub,
+      event: eventId,
+      ticketId,
+      formResponses: formResponses || {},
+      merchandiseVariant: merchandiseVariant || {},
+      quantity: quantity || 1,
+      paymentStatus: event.registrationFee > 0 ? 'Pending' : 'Completed',
+      paymentAmount: event.registrationFee * (quantity || 1),
+      status: 'Registered'
+    });
+
+    // TODO: Generate QR code and send email (will be added in utilities)
+
+    return res.status(201).json({
+      message: "Registration successful",
+      registration: {
+        ticketId: registration.ticketId,
+        eventName: event.title,
+        status: registration.status
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Registration failed" });
+  }
+};
+
+// Get registration by ticket ID
+const getRegistrationByTicket = async (req, res) => {
+  try {
+    const { ticketId } = req.params;
+
+    const registration = await Registration.findOne({ ticketId })
+      .populate('event')
+      .populate('participant', 'firstName lastName email contactNumber');
+
+    if (!registration) {
+      return res.status(404).json({ message: "Ticket not found" });
+    }
+
+    // Check if the requesting user is the participant or the event organizer
+    if (req.user.sub !== registration.participant._id.toString() && 
+        req.user.sub !== registration.event.organizer.toString()) {
+      return res.status(403).json({ message: "You are not authorized to view this ticket" });
+    }
+
+    return res.status(200).json({ registration });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch ticket" });
+  }
+};
+
+// Get all organizers/clubs
+const getAllOrganizers = async (req, res) => {
+  try {
+    const organizers = await User.find({ role: 'organizer' })
+      .populate('organizerProfile')
+      .select('firstName lastName email organizerProfile');
+
+    const organizerList = organizers
+      .filter(org => org.organizerProfile && org.organizerProfile.isApproved)
+      .map(org => ({
+        id: org._id,
+        name: org.firstName + ' ' + org.lastName,
+        email: org.email,
+        category: org.organizerProfile.category,
+        description: org.organizerProfile.description,
+        contactEmail: org.organizerProfile.contactEmail
+      }));
+
+    return res.status(200).json({ organizers: organizerList });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch organizers" });
+  }
+};
+
+// Get organizer details
+const getOrganizerDetails = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const organizer = await User.findById(id).populate('organizerProfile');
+    
+    if (!organizer || organizer.role !== 'organizer') {
+      return res.status(404).json({ message: "Organizer not found" });
+    }
+
+    // Get upcoming and past events
+    const now = new Date();
+    const upcomingEvents = await Event.find({
+      organizer: id,
+      status: { $in: ['Published', 'Ongoing'] },
+      startDate: { $gte: now }
+    }).select('title eventType startDate registrationDeadline');
+
+    const pastEvents = await Event.find({
+      organizer: id,
+      status: 'Completed'
+    }).select('title eventType startDate endDate');
+
+    return res.status(200).json({
+      organizer: {
+        id: organizer._id,
+        name: organizer.firstName + ' ' + organizer.lastName,
+        category: organizer.organizerProfile.category,
+        description: organizer.organizerProfile.description,
+        contactEmail: organizer.organizerProfile.contactEmail
+      },
+      upcomingEvents,
+      pastEvents
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to fetch organizer details" });
+  }
+};
+
+// Follow/Unfollow an organizer
+const toggleFollowOrganizer = async (req, res) => {
+  try {
+    const { organizerId } = req.body;
+
+    if (!organizerId) {
+      return res.status(400).json({ message: "Organizer ID is required" });
+    }
+
+    const user = await User.findById(req.user.sub);
+    const profile = await ParticipantProfile.findById(user.participantProfile);
+
+    if (!profile) {
+      return res.status(404).json({ message: "Profile not found" });
+    }
+
+    const index = profile.followedClubs.indexOf(organizerId);
+    
+    if (index > -1) {
+      // Unfollow
+      profile.followedClubs.splice(index, 1);
+      await profile.save();
+      return res.status(200).json({ message: "Unfollowed successfully", following: false });
+    } else {
+      // Follow
+      profile.followedClubs.push(organizerId);
+      await profile.save();
+      return res.status(200).json({ message: "Followed successfully", following: true });
+    }
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to update follow status" });
+  }
+};
+
+// Change password
+const changePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: "Current password and new password are required" });
+    }
+
+    const user = await User.findById(req.user.sub);
+    
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Verify current password
+    const matches = await bcrypt.compare(currentPassword, user.password);
+    if (!matches) {
+      return res.status(401).json({ message: "Current password is incorrect" });
+    }
+
+    // Hash and save new password
+    user.password = await bcrypt.hash(newPassword, 10);
+    await user.save();
+
+    return res.status(200).json({ message: "Password changed successfully" });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to change password" });
+  }
+};
+
+module.exports = {
+  getProfile,
+  updateProfile,
+  completeOnboarding,
+  getDashboard,
+  registerForEvent,
+  getRegistrationByTicket,
+  getAllOrganizers,
+  getOrganizerDetails,
+  toggleFollowOrganizer,
+  changePassword
+};
