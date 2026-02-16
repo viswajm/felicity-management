@@ -58,7 +58,9 @@ const sendEmail = async (to, subject, html) => {
  * Generate ticket email HTML
  * @param {Object} ticket - Ticket data
  * @param {Object} event - Event data
- * @param {Object} participant - Participant data
+ * @param {Object} participant - Participant data object with firstName, lastName, email
+ *                                Note: Pass profile data, not the User model directly
+ *                                Expected: { firstName, lastName, email }
  * @returns {string} HTML content
  */
 const generateTicketEmail = (ticket, event, participant) => {
@@ -161,12 +163,12 @@ const formatDate = (date) => {
 
 /**
  * Generate auto-login credentials for organizers
- * @param {string} firstName - First name
- * @param {string} lastName - Last name
+ * @param {string} organizationName - Organization name
  * @returns {Object} { email, password }
  */
-const generateOrganizerCredentials = (firstName, lastName) => {
-  const email = `${firstName.toLowerCase()}.${lastName.toLowerCase()}@felicity.org`;
+const generateOrganizerCredentials = (organizationName) => {
+  const emailPrefix = organizationName.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const email = `${emailPrefix}@felicity.org`;
   const password = Math.random().toString(36).substring(2, 12) + Math.random().toString(36).substring(2, 12);
   return { email, password };
 };

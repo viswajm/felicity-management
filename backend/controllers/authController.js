@@ -3,7 +3,7 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const ParticipantProfile = require("../models/Participant");
 const OrganizerProfile = require("../models/Organizer");
-            
+
 const signToken = (user) => {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
@@ -25,40 +25,48 @@ const register = async (req, res) => {
     const { firstName, lastName, email, password, contactNumber, collegeName } = req.body || {};
 
     if (!firstName || !lastName || !email || !password) {
-      return res.status(400).json({ message: "First name, last name, email, and password are required" });
+      return res.status(400).json({ message: "First name, last name, email and password are required" });
     }
 
     const normalizedEmail = email.toLowerCase().trim();
     const existing = await User.findOne({ email: normalizedEmail });
 
     if (existing) {
-      return res.status(409).json({ message: "Email already registered" });
+      return res.status(409).json({ message: "Email already registered!" });
+    }
+
+    // Basic email format validation
+    if (!normalizedEmail.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) {
+      return res.status(400).json({ message: "Invalid email format" });
     }
 
     // Determine participant type based on email domain
     const isIIITEmail = normalizedEmail.endsWith("@iiit.ac.in") || normalizedEmail.endsWith("@students.iiit.ac.in") || normalizedEmail.endsWith("@research.iiit.ac.in");
     const participantType = isIIITEmail ? "IIIT" : "Non-IIIT";
-    
+
     // Validate college name for non-IIIT participants
     if (!isIIITEmail && !collegeName) {
       return res.status(400).json({ message: "College/Organization name is required for non-IIIT participants" });
+    }
+    else if (!isIIITEmail && collegeName == "IIIT Hyderabad") {
+      return res.status(400).json({ message: "College/Organization name cannot be IIIT Hyderabad for non-IIIT participants" });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // Create user
     const user = await User.create({
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
       email: normalizedEmail,
       password: hashedPassword,
       role: "participant",
-      contactNumber: contactNumber || "",
     });
 
     // Create participant profile
     const participantProfile = await ParticipantProfile.create({
       user: user._id,
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      contactNumber: contactNumber || "",
       participantType,
       collegeName: isIIITEmail ? "IIIT Hyderabad" : collegeName.trim(),
       interests: [],
@@ -76,8 +84,8 @@ const register = async (req, res) => {
       token,
       user: {
         id: user._id,
-        firstName: user.firstName,
-        lastName: user.lastName,
+        firstName: participantProfile.firstName,
+        lastName: participantProfile.lastName,
         email: user.email,
         role: user.role,
         participantType,
@@ -121,13 +129,19 @@ const login = async (req, res) => {
       role: user.role,
     };
 
-    // Add role-specific data
+    // Add role-specific data from subclass profiles
     if (user.role === 'participant' && user.participantProfile) {
+      userResponse.firstName = user.participantProfile.firstName;
+      userResponse.lastName = user.participantProfile.lastName;
       userResponse.participantType = user.participantProfile.participantType;
       userResponse.onboardingComplete = user.participantProfile.onboardingComplete;
     } else if (user.role === 'organizer' && user.organizerProfile) {
-      userResponse.organizerName = user.firstName + ' ' + user.lastName;
+      userResponse.organizerName = user.organizerProfile.organizationName;
       userResponse.category = user.organizerProfile.category;
+    } else if (user.role === 'admin') {
+      // Admin has no profile, only authentication data
+      userResponse.firstName = process.env.ADMIN_FIRST_NAME || 'Admin';
+      userResponse.lastName = process.env.ADMIN_LAST_NAME || 'User';
     }
 
     return res.status(200).json({

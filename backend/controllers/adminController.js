@@ -6,14 +6,15 @@ const crypto = require("crypto");
 // Create a new organizer account
 const createOrganizer = async (req, res) => {
   try {
-    const { firstName, lastName, category, description, contactEmail } = req.body;
+    const { organizationName, category, description, contactEmail } = req.body;
 
-    if (!firstName || !lastName || !category || !contactEmail) {
-      return res.status(400).json({ message: "First name, last name, category, and contact email are required" });
+    if (!organizationName || !category || !contactEmail) {
+      return res.status(400).json({ message: "Organization name, category, and contact email are required" });
     }
 
-    // Auto-generate email and password
-    const organizerEmail = `${firstName.toLowerCase()}.${lastName.toLowerCase()}@felicity.org`;
+    // Auto-generate email and password based on organization name
+    const emailPrefix = organizationName.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const organizerEmail = `${emailPrefix}.felicity@org.iiit.ac.in`;
     const autoPassword = crypto.randomBytes(8).toString('hex');
 
     // Check if email already exists
@@ -26,17 +27,15 @@ const createOrganizer = async (req, res) => {
 
     // Create user
     const user = await User.create({
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
       email: organizerEmail,
       password: hashedPassword,
       role: "organizer",
-      contactNumber: "",
     });
 
     // Create organizer profile
     const organizerProfile = await OrganizerProfile.create({
       user: user._id,
+      organizationName: organizationName.trim(),
       category: category.trim(),
       description: description ? description.trim() : "",
       contactEmail: contactEmail.trim(),
@@ -65,14 +64,13 @@ const getAllOrganizers = async (req, res) => {
   try {
     const organizers = await User.find({ role: 'organizer' })
       .populate('organizerProfile')
-      .select('firstName lastName email contactNumber organizerProfile createdAt')
+      .select('email organizerProfile createdAt')
       .sort({ createdAt: -1 });
 
     const organizerList = organizers.map(org => ({
       id: org._id,
-      name: `${org.firstName} ${org.lastName}`,
+      name: org.organizerProfile?.organizationName || 'Unknown',
       email: org.email,
-      contactNumber: org.contactNumber,
       category: org.organizerProfile?.category,
       description: org.organizerProfile?.description,
       contactEmail: org.organizerProfile?.contactEmail,
@@ -80,7 +78,7 @@ const getAllOrganizers = async (req, res) => {
       createdAt: org.createdAt
     }));
 
-    return res.status(200).json({ 
+    return res.status(200).json({
       organizers: organizerList,
       count: organizerList.length
     });
@@ -95,7 +93,7 @@ const getOrganizerById = async (req, res) => {
     const { id } = req.params;
 
     const organizer = await User.findById(id).populate('organizerProfile');
-    
+
     if (!organizer || organizer.role !== 'organizer') {
       return res.status(404).json({ message: "Organizer not found" });
     }
@@ -103,9 +101,8 @@ const getOrganizerById = async (req, res) => {
     return res.status(200).json({
       organizer: {
         id: organizer._id,
-        name: `${organizer.firstName} ${organizer.lastName}`,
+        name: organizer.organizerProfile.organizationName,
         email: organizer.email,
-        contactNumber: organizer.contactNumber,
         category: organizer.organizerProfile.category,
         description: organizer.organizerProfile.description,
         contactEmail: organizer.organizerProfile.contactEmail,
@@ -124,7 +121,7 @@ const toggleOrganizerStatus = async (req, res) => {
     const { id } = req.params;
 
     const organizer = await User.findById(id).populate('organizerProfile');
-    
+
     if (!organizer || organizer.role !== 'organizer') {
       return res.status(404).json({ message: "Organizer not found" });
     }
@@ -148,7 +145,7 @@ const deleteOrganizer = async (req, res) => {
     const { id } = req.params;
 
     const organizer = await User.findById(id);
-    
+
     if (!organizer || organizer.role !== 'organizer') {
       return res.status(404).json({ message: "Organizer not found" });
     }
@@ -173,7 +170,7 @@ const resetOrganizerPassword = async (req, res) => {
     const { id } = req.params;
 
     const organizer = await User.findById(id);
-    
+
     if (!organizer || organizer.role !== 'organizer') {
       return res.status(404).json({ message: "Organizer not found" });
     }

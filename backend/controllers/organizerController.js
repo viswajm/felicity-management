@@ -18,10 +18,8 @@ const getProfile = async (req, res) => {
     return res.status(200).json({
       organizer: {
         id: user._id,
-        firstName: user.firstName,
-        lastName: user.lastName,
+        organizationName: profile.organizationName,
         email: user.email,
-        contactNumber: user.contactNumber,
         category: profile.category,
         description: profile.description,
         contactEmail: profile.contactEmail,
@@ -37,7 +35,7 @@ const getProfile = async (req, res) => {
 // Update organizer profile
 const updateProfile = async (req, res) => {
   try {
-    const { firstName, lastName, contactNumber, category, description, contactEmail, discordWebhook } = req.body;
+    const { organizationName, category, description, contactEmail, discordWebhook } = req.body;
 
     const user = await User.findById(req.user.sub);
     
@@ -45,20 +43,14 @@ const updateProfile = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    // Update user fields
-    if (firstName) user.firstName = firstName.trim();
-    if (lastName) user.lastName = lastName.trim();
-    if (contactNumber) user.contactNumber = contactNumber.trim();
-    
-    await user.save();
-
-    // Update organizer profile
+    // Update organizer profile (all organizer details are in the profile subclass)
     const profile = await OrganizerProfile.findById(user.organizerProfile);
     
     if (!profile) {
       return res.status(404).json({ message: "Profile not found" });
     }
 
+    if (organizationName) profile.organizationName = organizationName.trim();
     if (category) profile.category = category.trim();
     if (description) profile.description = description.trim();
     if (contactEmail) profile.contactEmail = contactEmail.trim();
@@ -96,35 +88,47 @@ const getEventParticipants = async (req, res) => {
     }
 
     let registrations = await Registration.find(query)
-      .populate('participant', 'firstName lastName email contactNumber')
+      .populate({
+        path: 'participant',
+        select: 'email',
+        populate: {
+          path: 'participantProfile',
+          select: 'firstName lastName contactNumber'
+        }
+      })
       .sort({ registrationDate: -1 });
 
     // Apply search filter
     if (search) {
       const searchLower = search.toLowerCase();
-      registrations = registrations.filter(reg => 
-        reg.participant.firstName.toLowerCase().includes(searchLower) ||
-        reg.participant.lastName.toLowerCase().includes(searchLower) ||
-        reg.participant.email.toLowerCase().includes(searchLower)
-      );
+      registrations = registrations.filter(reg => {
+        const profile = reg.participant?.participantProfile;
+        if (!profile) return false;
+        return profile.firstName.toLowerCase().includes(searchLower) ||
+               profile.lastName.toLowerCase().includes(searchLower) ||
+               reg.participant.email.toLowerCase().includes(searchLower);
+      });
     }
 
-    const participants = registrations.map(reg => ({
-      id: reg._id,
-      participantName: `${reg.participant.firstName} ${reg.participant.lastName}`,
-      email: reg.participant.email,
-      contactNumber: reg.participant.contactNumber,
-      registrationDate: reg.registrationDate,
-      ticketId: reg.ticketId,
-      paymentStatus: reg.paymentStatus,
-      paymentAmount: reg.paymentAmount,
-      status: reg.status,
-      attended: reg.attended,
-      attendanceTimestamp: reg.attendanceTimestamp,
-      formResponses: reg.formResponses,
-      merchandiseVariant: reg.merchandiseVariant,
-      quantity: reg.quantity
-    }));
+    const participants = registrations.map(reg => {
+      const profile = reg.participant?.participantProfile;
+      return {
+        id: reg._id,
+        participantName: profile ? `${profile.firstName} ${profile.lastName}` : 'Unknown',
+        email: reg.participant?.email || 'Unknown',
+        contactNumber: profile?.contactNumber || '',
+        registrationDate: reg.registrationDate,
+        ticketId: reg.ticketId,
+        paymentStatus: reg.paymentStatus,
+        paymentAmount: reg.paymentAmount,
+        status: reg.status,
+        attended: reg.attended,
+        attendanceTimestamp: reg.attendanceTimestamp,
+        formResponses: reg.formResponses,
+        merchandiseVariant: reg.merchandiseVariant,
+        quantity: reg.quantity
+      };
+    });
 
     return res.status(200).json({ 
       participants,
@@ -214,7 +218,14 @@ const exportParticipantsCSV = async (req, res) => {
     }
 
     const registrations = await Registration.find({ event: eventId })
-      .populate('participant', 'firstName lastName email contactNumber')
+      .populate({
+        path: 'participant',
+        select: 'email',
+        populate: {
+          path: 'participantProfile',
+          select: 'firstName lastName contactNumber'
+        }
+      })
       .sort({ registrationDate: -1 });
 
     // Build CSV content
@@ -222,11 +233,14 @@ const exportParticipantsCSV = async (req, res) => {
     const csvRows = [headers.join(',')];
 
     registrations.forEach(reg => {
+      const profile = reg.participant?.participantProfile;
+      const name = profile ? `${profile.firstName} ${profile.lastName}` : 'Unknown';
+      const contactNumber = profile?.contactNumber || '';
       const row = [
         reg.ticketId,
-        `"${reg.participant.firstName} ${reg.participant.lastName}"`,
-        reg.participant.email,
-        reg.participant.contactNumber || '',
+        `"${name}"`,
+        reg.participant?.email || '',
+        contactNumber,
         new Date(reg.registrationDate).toISOString(),
         reg.paymentStatus,
         reg.paymentAmount || 0,

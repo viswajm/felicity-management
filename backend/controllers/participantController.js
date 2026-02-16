@@ -20,10 +20,10 @@ const getProfile = async (req, res) => {
     return res.status(200).json({
       user: {
         id: user._id,
-        firstName: user.firstName,
-        lastName: user.lastName,
+        firstName: profile.firstName,
+        lastName: profile.lastName,
         email: user.email,
-        contactNumber: user.contactNumber,
+        contactNumber: profile.contactNumber,
         participantType: profile.participantType,
         collegeName: profile.collegeName,
         interests: profile.interests,
@@ -47,13 +47,6 @@ const updateProfile = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    // Update user fields
-    if (firstName) user.firstName = firstName.trim();
-    if (lastName) user.lastName = lastName.trim();
-    if (contactNumber) user.contactNumber = contactNumber.trim();
-    
-    await user.save();
-
     // Update participant profile
     const profile = await ParticipantProfile.findById(user.participantProfile);
     
@@ -61,6 +54,10 @@ const updateProfile = async (req, res) => {
       return res.status(404).json({ message: "Profile not found" });
     }
 
+    // Update profile fields
+    if (firstName) profile.firstName = firstName.trim();
+    if (lastName) profile.lastName = lastName.trim();
+    if (contactNumber) profile.contactNumber = contactNumber.trim();
     if (collegeName && profile.participantType === 'Non-IIIT') {
       profile.collegeName = collegeName.trim();
     }
@@ -253,7 +250,14 @@ const getRegistrationByTicket = async (req, res) => {
 
     const registration = await Registration.findOne({ ticketId })
       .populate('event')
-      .populate('participant', 'firstName lastName email contactNumber');
+      .populate({
+        path: 'participant',
+        select: 'email',
+        populate: {
+          path: 'participantProfile',
+          select: 'firstName lastName contactNumber'
+        }
+      });
 
     if (!registration) {
       return res.status(404).json({ message: "Ticket not found" });
@@ -276,13 +280,13 @@ const getAllOrganizers = async (req, res) => {
   try {
     const organizers = await User.find({ role: 'organizer' })
       .populate('organizerProfile')
-      .select('firstName lastName email organizerProfile');
+      .select('email organizerProfile');
 
     const organizerList = organizers
       .filter(org => org.organizerProfile && org.organizerProfile.isApproved)
       .map(org => ({
         id: org._id,
-        name: org.firstName + ' ' + org.lastName,
+        name: org.organizerProfile.organizationName,
         email: org.email,
         category: org.organizerProfile.category,
         description: org.organizerProfile.description,
@@ -322,7 +326,7 @@ const getOrganizerDetails = async (req, res) => {
     return res.status(200).json({
       organizer: {
         id: organizer._id,
-        name: organizer.firstName + ' ' + organizer.lastName,
+        name: organizer.organizerProfile.organizationName,
         category: organizer.organizerProfile.category,
         description: organizer.organizerProfile.description,
         contactEmail: organizer.organizerProfile.contactEmail

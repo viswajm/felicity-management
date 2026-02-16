@@ -3,38 +3,41 @@ mongoose = require('mongoose');
 const registrationSchema = new mongoose.Schema({
   participant: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   event: { type: mongoose.Schema.Types.ObjectId, ref: 'Event', required: true },
-  
+
   // Ticket Information
   ticketId: { type: String, required: true, unique: true },
   qrCode: { type: String },
-  
+
   // Registration Details
-  status: { 
-    type: String, 
-    enum: ['Registered', 'Completed', 'Cancelled', 'Rejected'], 
-    default: 'Registered' 
+  status: {
+    type: String,
+    enum: ['Registered', 'Completed', 'Cancelled', 'Rejected'],
+    default: 'Registered'
   },
   registrationDate: { type: Date, default: Date.now },
-  
+
   // Custom Form Responses (for Normal Events)
   formResponses: { type: mongoose.Schema.Types.Mixed }, // Stores dynamic form data
-  
+
   // Merchandise Purchase Details
   merchandiseVariant: { type: mongoose.Schema.Types.Mixed }, // e.g., { size: "L", color: "Red" }
   quantity: { type: Number, default: 1 },
-  
+
   // Payment
-  paymentStatus: { 
-    type: String, 
-    enum: ['Pending', 'Completed', 'Failed', 'Refunded'], 
-    default: 'Pending' 
+  paymentStatus: {
+    type: String,
+    enum: ['Pending', 'Completed', 'Failed', 'Refunded'],
+    default: 'Pending'
   },
   paymentAmount: { type: Number },
-  
+
   // Attendance Tracking (basic feature for event management)
   attended: { type: Boolean, default: false },
   attendanceTimestamp: { type: Date }
-}, { timestamps: true });
+},
+  {
+    timestamps: true
+  });
 
 // Compound index to prevent duplicate registrations
 registrationSchema.index({ participant: 1, event: 1 }, { unique: true });

@@ -77,7 +77,14 @@ const getAllEvents = async (req, res) => {
     }
 
     const events = await Event.find(query)
-      .populate('organizer', 'firstName lastName email')
+      .populate({
+        path: 'organizer',
+        select: 'email',
+        populate: {
+          path: 'organizerProfile',
+          select: 'organizationName'
+        }
+      })
       .sort({ createdAt: -1 })
       .limit(parseInt(limit));
 
@@ -115,7 +122,13 @@ const getTrendingEvents = async (req, res) => {
 
     const eventIds = trending.map(t => t._id);
     const events = await Event.find({ _id: { $in: eventIds }, status: { $in: ['Published', 'Ongoing'] } })
-      .populate('organizer', 'firstName lastName');
+      .populate({
+        path: 'organizer',
+        populate: {
+          path: 'organizerProfile',
+          select: 'organizationName'
+        }
+      });
 
     return res.status(200).json({ events });
   } catch (error) {
@@ -128,7 +141,14 @@ const getEventById = async (req, res) => {
   try {
     const { id } = req.params;
     
-    const event = await Event.findById(id).populate('organizer', 'firstName lastName email');
+    const event = await Event.findById(id).populate({
+      path: 'organizer',
+      select: 'email',
+      populate: {
+        path: 'organizerProfile',
+        select: 'organizationName'
+      }
+    });
     
     if (!event) {
       return res.status(404).json({ message: "Event not found" });
