@@ -22,7 +22,7 @@ const generateQRCode = async (ticketData) => {
     // const QRCode = require('qrcode');
     // const qrData = JSON.stringify(ticketData);
     // return await QRCode.toDataURL(qrData);
-    
+
     // Placeholder return
     return `QR_CODE_PLACEHOLDER_${ticketData.ticketId}`;
   } catch (error) {
@@ -45,7 +45,7 @@ const sendEmail = async (to, subject, html) => {
     // const nodemailer = require('nodemailer');
     // const transporter = nodemailer.createTransport({...});
     // await transporter.sendMail({ from, to, subject, html });
-    
+
     console.log(`[EMAIL] To: ${to}, Subject: ${subject}`);
     return Promise.resolve();
   } catch (error) {
@@ -135,7 +135,7 @@ const validateRegistrationEligibility = (event, participant) => {
   // Check eligibility criteria
   if (event.eligibility) {
     const eligibility = event.eligibility.toLowerCase();
-    
+
     if (eligibility.includes('iiit') && participant.participantType !== 'IIIT') {
       return { valid: false, message: 'This event is only for IIIT students' };
     }
@@ -152,9 +152,9 @@ const validateRegistrationEligibility = (event, participant) => {
 const formatDate = (date) => {
   if (!date) return 'N/A';
   const d = new Date(date);
-  return d.toLocaleDateString('en-IN', { 
-    year: 'numeric', 
-    month: 'long', 
+  return d.toLocaleDateString('en-IN', {
+    year: 'numeric',
+    month: 'long',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit'
@@ -168,7 +168,7 @@ const formatDate = (date) => {
  */
 const generateOrganizerCredentials = (organizationName) => {
   const emailPrefix = organizationName.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const email = `${emailPrefix}@felicity.org`;
+  const email = `${emailPrefix}@iiit.ac.in`;
   const password = Math.random().toString(36).substring(2, 12) + Math.random().toString(36).substring(2, 12);
   return { email, password };
 };

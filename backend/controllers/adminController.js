@@ -14,7 +14,7 @@ const createOrganizer = async (req, res) => {
 
     // Auto-generate email and password based on organization name
     const emailPrefix = organizationName.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const organizerEmail = `${emailPrefix}.felicity@org.iiit.ac.in`;
+    const organizerEmail = `${emailPrefix}@iiit.ac.in`;
     const autoPassword = crypto.randomBytes(8).toString('hex');
 
     // Check if email already exists

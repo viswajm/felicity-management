@@ -34,11 +34,10 @@ const userSchema = new mongoose.Schema({
   });
 
 // Ensure role switching is prevented
-userSchema.pre('save', function(next) {
+userSchema.pre('save', function() {
   if (this.isModified('role') && !this.isNew) {
-    return next(new Error('Role switching is strictly prohibited'));
+    throw new Error('Role switching is strictly prohibited');
   }
-  next();
 });
 
 module.exports = mongoose.model("User", userSchema);
