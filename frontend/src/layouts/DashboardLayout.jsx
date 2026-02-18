@@ -3,7 +3,7 @@ import { Outlet, NavLink, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 
 function DashboardLayout() {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const navigate = useNavigate();
 
   function handleLogout() {
@@ -14,7 +14,20 @@ function DashboardLayout() {
   return (
     <div>
       <nav>
-        <NavLink to="dashboard">Dashboard</NavLink>
+        {user?.role === 'participant' && (
+          <NavLink to="/participant">Dashboard</NavLink>
+        )}
+        {user?.role === 'organizer' && (
+          <>
+            <NavLink to="/organizer">My Events</NavLink>
+            {' | '}
+            <NavLink to="/organizer/create">Create Event</NavLink>
+          </>
+        )}
+        {user?.role === 'admin' && (
+          <NavLink to="/admin">Dashboard</NavLink>
+        )}
+        {' | '}
         <button type="button" onClick={handleLogout}>Logout</button>
       </nav>
       <main>

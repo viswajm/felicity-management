@@ -1,16 +1,31 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router';
 import ProtectedRoute from './routes/ProtectedRoute.jsx';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
 import Login from './pages/auth/Login.jsx';
 import Register from './pages/auth/Register.jsx';
 import NotFound from './pages/shared/NotFound.jsx';
+import ParticipantDashboard from './pages/participant/ParticipantDashboard.jsx';
+import OrganizerDashboard from './pages/organizer/OrganizerDashboard.jsx';
+import CreateEvent from './pages/organizer/CreateEvent.jsx';
+import EditEvent from './pages/organizer/EditEvent.jsx';
+import { useAuth } from './context/AuthContext.jsx';
+
+/**
+ * Redirects authenticated users to their role dashboard;
+ * unauthenticated users go to /login.
+ */
+function HomeRedirect() {
+  const { isAuthenticated, user } = useAuth();
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  return <Navigate to={`/${user.role}`} replace />;
+}
 
 function App() {
   return (
     <Routes>
-          {/* Root redirect */}
-          <Route path="/" element={<Navigate to="/login" replace />} />
+          {/* Root redirect — preserves session on reopen */}
+          <Route path="/" element={<HomeRedirect />} />
 
           {/* Public routes */}
           <Route path="/login" element={<Login />} />
@@ -25,7 +40,7 @@ function App() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<div>Participant Dashboard</div>} />
+            <Route index element={<ParticipantDashboard />} />
           </Route>
 
           {/* Organizer protected routes */}
@@ -37,7 +52,9 @@ function App() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<div>Organizer Dashboard</div>} />
+            <Route index element={<OrganizerDashboard />} />
+            <Route path="create" element={<CreateEvent />} />
+            <Route path="edit/:id" element={<EditEvent />} />
           </Route>
 
           {/* Admin protected routes */}
