@@ -12,6 +12,7 @@ const signToken = (user) => {
 
   const payload = {
     sub: user._id.toString(),
+    id: user._id.toString(),
     role: user.role,
   };
 

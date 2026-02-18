@@ -5,6 +5,8 @@ const Event = require("../models/Event");
 const OrganizerProfile = require("../models/Organizer");
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
+const transporter = require("../config/email");
+const QRCode = require("qrcode");
 
 // Get participant profile
 const getProfile = async (req, res) => {
@@ -199,6 +201,20 @@ const registerForEvent = async (req, res) => {
       return res.status(400).json({ message: "Registration limit reached" });
     }
 
+    // Check eligibility
+    if (event.eligibility !== 'Open to all') {
+      const participantUser = await User.findById(req.user.sub).populate('participantProfile');
+      const participantProfile = participantUser?.participantProfile;
+
+      const eligible =
+        (event.eligibility === 'IIIT students only' && participantProfile?.participantType === 'IIIT') ||
+        (event.eligibility === 'Non-IIIT students only' && participantProfile?.participantType === 'Non-IIIT');
+
+      if (!eligible) {
+        return res.status(403).json({ message: "You are not eligible to register for this event." });
+      }
+    }
+
     // For merchandise, check stock
     if (event.eventType === 'Merchandise') {
       if (!event.merchandiseDetails) {
@@ -223,11 +239,16 @@ const registerForEvent = async (req, res) => {
     // Generate ticket ID
     const ticketId = `TKT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
+    // Generate QR code encoding ticketId, eventId, participantId
+    const qrPayload = JSON.stringify({ ticketId, eventId, participantId: req.user.sub });
+    const qrCode = await QRCode.toDataURL(qrPayload);
+
     // Create registration
     const registration = await Registration.create({
       participant: req.user.sub,
       event: eventId,
       ticketId,
+      qrCode,
       formResponses: formResponses || {},
       merchandiseVariant: merchandiseVariant || {},
       quantity: quantity || 1,
@@ -236,14 +257,43 @@ const registerForEvent = async (req, res) => {
       status: 'Registered'
     });
 
-    // TODO: Generate QR code and send email (will be added in utilities)
+    // Send confirmation email (non-blocking)
+    try {
+      const participantUser = await User.findById(req.user.sub);
+      const organizerUser = await User.findById(event.organizer).populate('organizerProfile');
+      const organizerName = organizerUser?.organizerProfile?.organizationName || 'Organizer';
+
+      const startDate = new Date(event.startDate).toLocaleString();
+      const endDate = new Date(event.endDate).toLocaleString();
+
+      await transporter.sendMail({
+        to: participantUser.email,
+        subject: `Registration Confirmed: ${event.title}`,
+        text: [
+          `Hello,`,
+          ``,
+          `Your registration for the following event has been confirmed.`,
+          ``,
+          `Event: ${event.title}`,
+          `Ticket ID: ${registration.ticketId}`,
+          `Start Date: ${startDate}`,
+          `End Date: ${endDate}`,
+          `Organizer: ${organizerName}`,
+          ``,
+          `Thank you for registering!`
+        ].join('\n')
+      });
+    } catch (emailError) {
+      console.error('Failed to send registration confirmation email:', emailError.message);
+    }
 
     return res.status(201).json({
       message: "Registration successful",
       registration: {
         ticketId: registration.ticketId,
         eventName: event.title,
-        status: registration.status
+        status: registration.status,
+        qrCode: registration.qrCode
       }
     });
   } catch (error) {

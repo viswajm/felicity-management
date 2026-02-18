@@ -1,7 +1,9 @@
 const Event = require("../models/Event");
 const Registration = require("../models/Registration");
 const User = require("../models/User");
+const ParticipantProfile = require("../models/Participant");
 const crypto = require("crypto");
+const jwt = require("jsonwebtoken");
 
 // Create a new event (Organizer only)
 const createEvent = async (req, res) => {
@@ -90,7 +92,7 @@ const getAllEvents = async (req, res) => {
       query.organizer = organizerId;
     }
 
-    const events = await Event.find(query)
+    let events = await Event.find(query)
       .populate({
         path: 'organizer',
         select: 'email',
@@ -101,6 +103,45 @@ const getAllEvents = async (req, res) => {
       })
       .sort({ createdAt: -1 })
       .limit(parseInt(limit));
+
+    // Personalised sort for participants: preferred events first
+    try {
+      // Attempt optional token decode even on public route
+      let caller = req.user;
+      if (!caller) {
+        const header = req.headers.authorization || '';
+        const [type, token] = header.split(' ');
+        if (type === 'Bearer' && token && process.env.JWT_SECRET) {
+          try { caller = jwt.verify(token, process.env.JWT_SECRET); } catch (_) {}
+        }
+      }
+
+      if (caller && caller.role === 'participant') {
+        const user = await User.findById(caller.sub);
+        const profile = user && user.participantProfile
+          ? await ParticipantProfile.findById(user.participantProfile)
+          : null;
+
+        if (profile) {
+          const interests = profile.interests || [];
+          const followedClubs = (profile.followedClubs || []).map(id => id.toString());
+
+          events = [...events].sort((a, b) => {
+            const aMatch =
+              (a.tags || []).some(tag => interests.includes(tag)) ||
+              followedClubs.includes(a.organizer?._id?.toString());
+            const bMatch =
+              (b.tags || []).some(tag => interests.includes(tag)) ||
+              followedClubs.includes(b.organizer?._id?.toString());
+            if (aMatch && !bMatch) return -1;
+            if (!aMatch && bMatch) return 1;
+            return 0;
+          });
+        }
+      }
+    } catch (_) {
+      // Non-blocking: if preference sort fails, return unmodified list
+    }
 
     return res.status(200).json({ events, count: events.length });
   } catch (error) {
@@ -203,6 +244,14 @@ const updateEvent = async (req, res) => {
     // Check if user is the organizer
     if (event.organizer.toString() !== req.user.sub) {
       return res.status(403).json({ message: "You are not authorized to update this event" });
+    }
+
+    // Block customFormSchema changes if any registration exists
+    if (updates.customFormSchema !== undefined) {
+      const registrationCount = await Registration.countDocuments({ event: id });
+      if (registrationCount > 0) {
+        return res.status(400).json({ message: "Registration form cannot be modified after first registration." });
+      }
     }
 
     // Apply editing restrictions based on status

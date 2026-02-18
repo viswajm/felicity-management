@@ -317,35 +317,9 @@ const getDashboardSummary = async (req, res) => {
   }
 };
 
-// Change password
+// Change password (disabled - must be handled by Admin)
 const changePassword = async (req, res) => {
-  try {
-    const { currentPassword, newPassword } = req.body;
-
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({ message: "Current password and new password are required" });
-    }
-
-    const user = await User.findById(req.user.sub);
-    
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
-
-    // Verify current password
-    const matches = await bcrypt.compare(currentPassword, user.password);
-    if (!matches) {
-      return res.status(401).json({ message: "Current password is incorrect" });
-    }
-
-    // Hash and save new password
-    user.password = await bcrypt.hash(newPassword, 10);
-    await user.save();
-
-    return res.status(200).json({ message: "Password changed successfully" });
-  } catch (error) {
-    return res.status(500).json({ message: error.message || "Failed to change password" });
-  }
+  return res.status(403).json({ message: "Organizer password reset must be handled by Admin." });
 };
 
 module.exports = {
