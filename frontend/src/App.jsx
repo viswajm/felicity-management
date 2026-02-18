@@ -9,6 +9,8 @@ import ParticipantDashboard from './pages/participant/ParticipantDashboard.jsx';
 import OrganizerDashboard from './pages/organizer/OrganizerDashboard.jsx';
 import CreateEvent from './pages/organizer/CreateEvent.jsx';
 import EditEvent from './pages/organizer/EditEvent.jsx';
+import AdminDashboard from './pages/admin/AdminDashboard.jsx';
+import CreateOrganizer from './pages/admin/CreateOrganizer.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 
 /**
@@ -66,7 +68,8 @@ function App() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<div>Admin Dashboard</div>} />
+            <Route index element={<AdminDashboard />} />
+            <Route path="create-organizer" element={<CreateOrganizer />} />
           </Route>
 
           {/* Fallback */}

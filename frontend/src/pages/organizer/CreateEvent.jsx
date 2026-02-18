@@ -35,7 +35,7 @@ export default function CreateEvent() {
         registrationLimit: Number(form.registrationLimit),
         registrationFee: Number(form.registrationFee),
       });
-      navigate('/organizer/dashboard');
+      navigate('/organizer');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create event.');
     } finally {

@@ -25,7 +25,11 @@ function DashboardLayout() {
           </>
         )}
         {user?.role === 'admin' && (
-          <NavLink to="/admin">Dashboard</NavLink>
+          <>
+            <NavLink to="/admin">Dashboard</NavLink>
+            {' | '}
+            <NavLink to="/admin/create-organizer">Create Organizer</NavLink>
+          </>
         )}
         {' | '}
         <button type="button" onClick={handleLogout}>Logout</button>

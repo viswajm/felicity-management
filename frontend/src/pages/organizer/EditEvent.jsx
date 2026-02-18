@@ -77,7 +77,7 @@ export default function EditEvent() {
         registrationLimit: Number(form.registrationLimit),
         registrationFee: Number(form.registrationFee),
       });
-      navigate('/organizer/dashboard');
+      navigate('/organizer');
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to update event.';
       setFormError(msg);
