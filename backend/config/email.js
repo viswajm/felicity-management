@@ -2,37 +2,48 @@
 
 const nodemailer = require('nodemailer');
 
-// Create transporter
-const transporter = nodemailer.createTransport({
-  host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-  port: process.env.EMAIL_PORT || 587,
-  secure: false, // true for 465, false for other ports
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASSWORD
-  }
-});
+const hasEmailEnv = Boolean(
+  process.env.EMAIL_HOST &&
+  process.env.EMAIL_USER &&
+  process.env.EMAIL_PASSWORD
+);
 
-// Verify transporter configuration
-transporter.verify(function (error, success) {
-  if (error) {
-    console.error('Email transporter error:', error);
-  } else {
-    console.log('Email server is ready to send messages');
-  }
-});
+let transporter;
+
+if (hasEmailEnv) {
+  transporter = nodemailer.createTransport({
+    host: process.env.EMAIL_HOST || 'smtp.gmail.com',
+    port: process.env.EMAIL_PORT || 587,
+    secure: false, // true for 465, false for other ports
+    auth: {
+      user: process.env.EMAIL_USER,
+      pass: process.env.EMAIL_PASSWORD
+    }
+  });
+
+  transporter.verify(function (error, success) {
+    if (error) {
+      console.error('Email transporter error:', error);
+    } else {
+      console.log('Email server is ready to send messages');
+    }
+  });
+} else {
+  transporter = {
+    configured: false,
+    verify(callback) {
+      if (typeof callback === 'function') {
+        callback(null, false);
+      }
+    },
+    async sendMail(options) {
+      const to = options && options.to ? options.to : 'unknown';
+      const subject = options && options.subject ? options.subject : 'unknown';
+      console.log(`[EMAIL PLACEHOLDER] To: ${to}, Subject: ${subject}`);
+      console.log('Configure nodemailer to enable email functionality');
+      return Promise.resolve();
+    }
+  };
+}
 
 module.exports = transporter;
-
-
-// Placeholder configuration
-const emailConfig = {
-  configured: false,
-  sendEmail: async (to, subject, html) => {
-    console.log(`[EMAIL PLACEHOLDER] To: ${to}, Subject: ${subject}`);
-    console.log('Configure nodemailer to enable email functionality');
-    return Promise.resolve();
-  }
-};
-
-module.exports = emailConfig;

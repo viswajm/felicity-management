@@ -12,6 +12,10 @@ const createOrganizer = async (req, res) => {
       return res.status(400).json({ message: "Organization name, category, and contact email are required" });
     }
 
+    if (!description || !description.trim()) {
+      return res.status(400).json({ message: "Description is required." });
+    }
+
     // Auto-generate email and password based on organization name
     const emailPrefix = organizationName.toLowerCase().replace(/[^a-z0-9]/g, '');
     const organizerEmail = `${emailPrefix}@iiit.ac.in`;
@@ -37,7 +41,7 @@ const createOrganizer = async (req, res) => {
       user: user._id,
       organizationName: organizationName.trim(),
       category: category.trim(),
-      description: description ? description.trim() : "",
+      description: description.trim(),
       contactEmail: contactEmail.trim(),
       isApproved: true,
     });

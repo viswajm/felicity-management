@@ -1,4 +1,4 @@
-mongoose = require('mongoose');
+const mongoose = require('mongoose');
 
 // Organizer Profile (Subclass of User)
 // Represents Clubs / Councils / Fest Teams

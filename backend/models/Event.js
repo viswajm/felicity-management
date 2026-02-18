@@ -1,4 +1,4 @@
-mongoose = require('mongoose');
+const mongoose = require('mongoose');
 
 // Event Schema
 // All activities (workshops, competitions, merchandise sales) are modeled as Events

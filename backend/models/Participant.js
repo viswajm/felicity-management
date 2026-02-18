@@ -1,4 +1,4 @@
-mongoose = require('mongoose');
+const mongoose = require('mongoose');
 
 // Participant Profile (Subclass of User)
 // Each participant must have these details as per requirements

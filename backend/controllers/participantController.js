@@ -108,7 +108,11 @@ const getDashboard = async (req, res) => {
         path: 'event',
         populate: {
           path: 'organizer',
-          select: 'firstName lastName'
+          select: 'organizerProfile',
+          populate: {
+            path: 'organizerProfile',
+            select: 'organizationName'
+          }
         }
       })
       .sort({ registrationDate: -1 });
@@ -197,6 +201,10 @@ const registerForEvent = async (req, res) => {
 
     // For merchandise, check stock
     if (event.eventType === 'Merchandise') {
+      if (!event.merchandiseDetails) {
+        return res.status(400).json({ message: "Merchandise details are not configured for this event." });
+      }
+
       const requestedQty = quantity || 1;
       if (event.merchandiseDetails.stockQuantity < requestedQty) {
         return res.status(400).json({ message: "Insufficient stock available" });

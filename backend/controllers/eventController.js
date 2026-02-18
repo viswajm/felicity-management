@@ -7,9 +7,23 @@ const crypto = require("crypto");
 const createEvent = async (req, res) => {
   try {
     const { title, description, eventType, eligibility, registrationDeadline, startDate, endDate, registrationLimit, registrationFee, tags, customFormSchema, merchandiseDetails } = req.body;
+    const requiredFields = {
+      title,
+      description,
+      eventType,
+      eligibility,
+      registrationDeadline,
+      startDate,
+      endDate,
+      registrationLimit,
+      registrationFee
+    };
+    const missingFields = Object.entries(requiredFields)
+      .filter(([, value]) => value === undefined || value === null || value === '')
+      .map(([field]) => field);
 
-    if (!title || !description || !eventType || !registrationDeadline) {
-      return res.status(400).json({ message: "Title, description, event type, and registration deadline are required" });
+    if (missingFields.length > 0) {
+      return res.status(400).json({ message: `Missing required fields: ${missingFields.join(', ')}` });
     }
 
     const event = await Event.create({
@@ -19,10 +33,10 @@ const createEvent = async (req, res) => {
       eventType,
       eligibility,
       registrationDeadline: new Date(registrationDeadline),
-      startDate: startDate ? new Date(startDate) : null,
-      endDate: endDate ? new Date(endDate) : null,
+      startDate: new Date(startDate),
+      endDate: new Date(endDate),
       registrationLimit,
-      registrationFee: registrationFee || 0,
+      registrationFee,
       tags: tags || [],
       customFormSchema: eventType === 'Normal' ? customFormSchema : [],
       merchandiseDetails: eventType === 'Merchandise' ? merchandiseDetails : {},

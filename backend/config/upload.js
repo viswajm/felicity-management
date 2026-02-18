@@ -59,13 +59,3 @@ module.exports = {
   upload,
   uploadDirs
 };
-
-
-// Placeholder export until multer is installed
-module.exports = {
-  upload: null,
-  uploadDirs: {
-    profileImages: 'uploads/profile-images',
-    eventImages: 'uploads/event-images'
-  }
-};

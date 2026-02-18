@@ -22,10 +22,18 @@ const signToken = (user) => {
 
 const register = async (req, res) => {
   try {
-    const { firstName, lastName, email, password, contactNumber, collegeName } = req.body || {};
+    const { firstName, lastName, email, password, contactNumber, collegeName, role } = req.body || {};
+
+    if (role === "admin") {
+      return res.status(403).json({ message: "Admin registration is not allowed." });
+    }
 
     if (!firstName || !lastName || !email || !password) {
       return res.status(400).json({ message: "First name, last name, email and password are required" });
+    }
+
+    if (!contactNumber || !String(contactNumber).trim()) {
+      return res.status(400).json({ message: "Contact number is required." });
     }
 
     const normalizedEmail = email.toLowerCase().trim();
@@ -66,7 +74,7 @@ const register = async (req, res) => {
       user: user._id,
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      contactNumber: contactNumber || "",
+      contactNumber: String(contactNumber).trim(),
       participantType,
       collegeName: isIIITEmail ? "IIIT Hyderabad" : collegeName.trim(),
       interests: [],
@@ -117,6 +125,16 @@ const login = async (req, res) => {
     const matches = await bcrypt.compare(password, user.password);
     if (!matches) {
       return res.status(401).json({ message: "Invalid credentials" });
+    }
+
+    if (user.role === 'organizer') {
+      const organizerProfile = await OrganizerProfile.findOne({ user: user._id });
+
+      if (organizerProfile && organizerProfile.isApproved === false) {
+        return res.status(403).json({ message: "Organizer account is disabled." });
+      }
+
+      user.organizerProfile = organizerProfile;
     }
 
     const token = signToken(user);

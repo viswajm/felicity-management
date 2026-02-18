@@ -16,8 +16,8 @@ const seedAdmin = async () => {
 
   await connectDb();
 
-  const existing = await User.findOne({ email: adminEmail.toLowerCase().trim() });
-  if (existing) {
+  const existingAdmin = await User.findOne({ role: "admin" });
+  if (existingAdmin) {
     console.log("Admin user already exists");
     process.exit(0);
   }
