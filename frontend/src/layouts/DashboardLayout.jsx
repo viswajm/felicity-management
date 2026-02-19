@@ -27,6 +27,7 @@ function DashboardLayout() {
             <NavLink to="/organizer">My Events</NavLink>
             {' | '}
             <NavLink to="/organizer/create">Create Event</NavLink>
+            {' | '}
           </>
         )}
         {user?.role === 'admin' && (
@@ -34,9 +35,9 @@ function DashboardLayout() {
             <NavLink to="/admin">Dashboard</NavLink>
             {' | '}
             <NavLink to="/admin/create-organizer">Create Organizer</NavLink>
+            {' | '}
           </>
         )}
-        {' | '}
         <button type="button" onClick={handleLogout}>Logout</button>
       </nav>
       <main>
