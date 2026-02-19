@@ -9,6 +9,7 @@ const {
   getRegistrationByTicket,
   getAllOrganizers,
   getOrganizerDetails,
+  getOrganizersList,
   toggleFollowOrganizer,
   changePassword
 } = require("../controllers/participantController");
@@ -26,6 +27,7 @@ router.post("/follow", verifyToken, checkRole(['participant']), toggleFollowOrga
 router.post("/change-password", verifyToken, checkRole(['participant']), changePassword);
 
 // Organizers listing (can be public or authenticated)
+router.get("/organizers/public", getOrganizersList);
 router.get("/organizers", getAllOrganizers);
 router.get("/organizers/:id", getOrganizerDetails);
 

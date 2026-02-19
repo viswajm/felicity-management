@@ -8,6 +8,7 @@ import NotFound from './pages/shared/NotFound.jsx';
 import ParticipantDashboard from './pages/participant/ParticipantDashboard.jsx';
 import BrowseEvents from './pages/participant/BrowseEvents.jsx';
 import EventDetail from './pages/participant/EventDetail.jsx';
+import Onboarding from './pages/participant/Onboarding.jsx';
 import OrganizerDashboard from './pages/organizer/OrganizerDashboard.jsx';
 import CreateEvent from './pages/organizer/CreateEvent.jsx';
 import EditEvent from './pages/organizer/EditEvent.jsx';
@@ -45,6 +46,7 @@ function App() {
             }
           >
             <Route index element={<ParticipantDashboard />} />
+            <Route path="onboarding" element={<Onboarding />} />
             <Route path="events" element={<BrowseEvents />} />
             <Route path="events/:id" element={<EventDetail />} />
           </Route>

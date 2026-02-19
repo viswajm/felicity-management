@@ -77,30 +77,7 @@ const updateProfile = async (req, res) => {
   }
 };
 
-// Complete onboarding (set preferences)
-const completeOnboarding = async (req, res) => {
-  try {
-    const { interests, followedClubs } = req.body;
 
-    const user = await User.findById(req.user.sub);
-    const profile = await ParticipantProfile.findById(user.participantProfile);
-    
-    if (!profile) {
-      return res.status(404).json({ message: "Profile not found" });
-    }
-
-    profile.interests = interests || [];
-    profile.followedClubs = followedClubs || [];
-    profile.onboardingComplete = true;
-    
-    await profile.save();
-
-    return res.status(200).json({ message: "Onboarding completed successfully" });
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ message: error.message || "Failed to complete onboarding" });
-  }
-};
 
 // Get participant dashboard
 const getDashboard = async (req, res) => {
@@ -502,6 +479,61 @@ const changePassword = async (req, res) => {
   }
 };
 
+// Complete onboarding
+const completeOnboarding = async (req, res) => {
+  try {
+    const { interests, followedClubs } = req.body;
+
+    if (!Array.isArray(interests)) {
+      return res.status(400).json({ message: "interests must be an array" });
+    }
+    if (!Array.isArray(followedClubs)) {
+      return res.status(400).json({ message: "followedClubs must be an array" });
+    }
+
+    const user = await User.findById(req.user.sub);
+    if (!user || !user.participantProfile) {
+      return res.status(404).json({ message: "Participant profile not found" });
+    }
+
+    const profile = await ParticipantProfile.findById(user.participantProfile);
+    if (!profile) {
+      return res.status(404).json({ message: "Participant profile not found" });
+    }
+
+    profile.interests = interests;
+    profile.followedClubs = followedClubs.map((id) => new mongoose.Types.ObjectId(id));
+    profile.onboardingComplete = true;
+
+    await profile.save();
+
+    return res.status(200).json({ message: "Onboarding completed" });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || "Failed to complete onboarding" });
+  }
+};
+
+// Get approved organizers list (public)
+const getOrganizersList = async (req, res) => {
+  try {
+    const organizers = await OrganizerProfile.find({ isApproved: true }).select(
+      "_id organizationName category"
+    );
+
+    return res.status(200).json(
+      organizers.map((o) => ({
+        id: o._id,
+        organizationName: o.organizationName,
+        category: o.category,
+      }))
+    );
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || "Failed to fetch organizers" });
+  }
+};
+
 module.exports = {
   getProfile,
   updateProfile,
@@ -511,6 +543,7 @@ module.exports = {
   getRegistrationByTicket,
   getAllOrganizers,
   getOrganizerDetails,
+  getOrganizersList,
   toggleFollowOrganizer,
   changePassword
 };

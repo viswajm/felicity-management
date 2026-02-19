@@ -3,12 +3,6 @@ import { useNavigate } from 'react-router';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 
-const ROLE_ROUTES = {
-  participant: '/participant',
-  organizer: '/organizer',
-  admin: '/admin',
-};
-
 function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,10 +18,7 @@ function Login() {
     try {
       const response = await api.post('/auth/login', { email, password });
       const { token } = response.data;
-      login(token);
-
-      const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-      const route = ROLE_ROUTES[payload.role] ?? '/';
+      const route = await login(token);
       navigate(route);
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed. Please try again.');

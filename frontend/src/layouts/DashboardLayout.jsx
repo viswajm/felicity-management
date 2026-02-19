@@ -14,11 +14,12 @@ function DashboardLayout() {
   return (
     <div>
       <nav>
-        {user?.role === 'participant' && (
+        {user?.role === 'participant' && user?.onboardingComplete && (
           <>
             <NavLink to="/participant">Dashboard</NavLink>
             {' | '}
             <NavLink to="/participant/events">Browse Events</NavLink>
+            {' | '}
           </>
         )}
         {user?.role === 'organizer' && (

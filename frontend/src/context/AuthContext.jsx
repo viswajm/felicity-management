@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState } from 'react';
+import api from '../api/axios';
 
 const AuthContext = createContext(null);
 
@@ -39,11 +40,16 @@ function initState() {
   const payload = getValidPayload(token);
   if (!payload) {
     localStorage.removeItem('token');
+    localStorage.removeItem('onboardingComplete');
     return LOGGED_OUT;
   }
 
+  // Restore onboardingComplete from localStorage; non-participants are always considered complete.
+  const stored = localStorage.getItem('onboardingComplete');
+  const onboardingComplete = payload.role !== 'participant' ? true : stored !== 'false';
+
   return {
-    user: { id: payload.id, role: payload.role },
+    user: { id: payload.id, role: payload.role, onboardingComplete },
     token,
     isAuthenticated: true,
   };
@@ -55,17 +61,42 @@ export function AuthProvider({ children }) {
   /**
    * Persist the token, decode the payload, and update context state.
    * Rejects the token if it is malformed or already expired.
+   * Returns the redirect path based on role and onboarding status.
    */
-  function login(token) {
+  async function login(token) {
     const payload = getValidPayload(token);
-    if (!payload) return;
+    if (!payload) return '/';
 
     localStorage.setItem('token', token);
+
+    if (payload.role === 'participant') {
+      let onboardingComplete = true;
+      try {
+        const res = await api.get('/participants/profile', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        onboardingComplete = res.data?.user?.onboardingComplete !== false;
+      } catch {
+        // fall through — treat as complete to avoid blocking returning users
+      }
+      localStorage.setItem('onboardingComplete', onboardingComplete ? 'true' : 'false');
+      setAuthState({
+        user: { id: payload.id, role: payload.role, onboardingComplete },
+        token,
+        isAuthenticated: true,
+      });
+      return onboardingComplete ? '/participant' : '/participant/onboarding';
+    }
+
+    localStorage.removeItem('onboardingComplete');
     setAuthState({
-      user: { id: payload.id, role: payload.role },
+      user: { id: payload.id, role: payload.role, onboardingComplete: true },
       token,
       isAuthenticated: true,
     });
+
+    const ROLE_ROUTES = { organizer: '/organizer', admin: '/admin' };
+    return ROLE_ROUTES[payload.role] ?? '/';
   }
 
   /**
@@ -73,7 +104,16 @@ export function AuthProvider({ children }) {
    */
   function logout() {
     localStorage.removeItem('token');
+    localStorage.removeItem('onboardingComplete');
     setAuthState(LOGGED_OUT);
+  }
+
+  function setOnboardingComplete() {
+    localStorage.setItem('onboardingComplete', 'true');
+    setAuthState((prev) => ({
+      ...prev,
+      user: { ...prev.user, onboardingComplete: true },
+    }));
   }
 
   return (
@@ -84,6 +124,7 @@ export function AuthProvider({ children }) {
         isAuthenticated: authState.isAuthenticated,
         login,
         logout,
+        setOnboardingComplete,
       }}
     >
       {children}
