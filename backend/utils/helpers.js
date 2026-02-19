@@ -11,27 +11,6 @@ const generateTicketId = () => {
 };
 
 /**
- * Generate QR code data URL for a ticket
- * This is a placeholder - will require 'qrcode' package
- * @param {Object} ticketData - Ticket information
- * @returns {Promise<string>} QR code as data URL
- */
-const generateQRCode = async (ticketData) => {
-  try {
-    // TODO: Install and import qrcode package
-    // const QRCode = require('qrcode');
-    // const qrData = JSON.stringify(ticketData);
-    // return await QRCode.toDataURL(qrData);
-
-    // Placeholder return
-    return `QR_CODE_PLACEHOLDER_${ticketData.ticketId}`;
-  } catch (error) {
-    console.error('Error generating QR code:', error);
-    throw error;
-  }
-};
-
-/**
  * Send email notification
  * This is a placeholder - will require 'nodemailer' package and email configuration
  * @param {string} to - Recipient email
@@ -204,7 +183,6 @@ const calculateEventStats = (registrations) => {
 
 module.exports = {
   generateTicketId,
-  generateQRCode,
   sendEmail,
   generateTicketEmail,
   validateRegistrationEligibility,

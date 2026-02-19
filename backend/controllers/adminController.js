@@ -1,5 +1,7 @@
 const User = require("../models/User");
 const OrganizerProfile = require("../models/Organizer");
+const Event = require("../models/Event");
+const Registration = require("../models/Registration");
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 
@@ -59,6 +61,7 @@ const createOrganizer = async (req, res) => {
       }
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to create organizer" });
   }
 };
@@ -87,6 +90,7 @@ const getAllOrganizers = async (req, res) => {
       count: organizerList.length
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch organizers" });
   }
 };
@@ -105,16 +109,17 @@ const getOrganizerById = async (req, res) => {
     return res.status(200).json({
       organizer: {
         id: organizer._id,
-        name: organizer.organizerProfile.organizationName,
-        email: organizer.email,
-        category: organizer.organizerProfile.category,
-        description: organizer.organizerProfile.description,
-        contactEmail: organizer.organizerProfile.contactEmail,
-        isApproved: organizer.organizerProfile.isApproved,
+      name: organizer.organizerProfile?.organizationName,
+      email: organizer.email,
+      category: organizer.organizerProfile?.category,
+      description: organizer.organizerProfile?.description,
+      contactEmail: organizer.organizerProfile?.contactEmail,
+      isApproved: organizer.organizerProfile?.isApproved,
         createdAt: organizer.createdAt
       }
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch organizer" });
   }
 };
@@ -139,6 +144,7 @@ const toggleOrganizerStatus = async (req, res) => {
       isApproved: profile.isApproved
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to update organizer status" });
   }
 };
@@ -164,6 +170,7 @@ const deleteOrganizer = async (req, res) => {
 
     return res.status(200).json({ message: "Organizer deleted successfully" });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to delete organizer" });
   }
 };
@@ -194,6 +201,7 @@ const resetOrganizerPassword = async (req, res) => {
       }
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to reset password" });
   }
 };
@@ -201,10 +209,6 @@ const resetOrganizerPassword = async (req, res) => {
 // Get admin dashboard summary
 const getDashboardSummary = async (req, res) => {
   try {
-    const User = require("../models/User");
-    const Event = require("../models/Event");
-    const Registration = require("../models/Registration");
-
     const totalParticipants = await User.countDocuments({ role: 'participant' });
     const totalOrganizers = await User.countDocuments({ role: 'organizer' });
     const totalEvents = await Event.countDocuments();
@@ -225,6 +229,7 @@ const getDashboardSummary = async (req, res) => {
       }
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch dashboard summary" });
   }
 };

@@ -28,6 +28,7 @@ const getProfile = async (req, res) => {
       }
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch profile" });
   }
 };
@@ -60,6 +61,7 @@ const updateProfile = async (req, res) => {
 
     return res.status(200).json({ message: "Profile updated successfully" });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to update profile" });
   }
 };
@@ -135,6 +137,7 @@ const getEventParticipants = async (req, res) => {
       count: participants.length
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch participants" });
   }
 };
@@ -197,6 +200,7 @@ const getEventAnalytics = async (req, res) => {
       }
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch analytics" });
   }
 };
@@ -257,6 +261,7 @@ const exportParticipantsCSV = async (req, res) => {
     
     return res.status(200).send(csvContent);
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to export participants" });
   }
 };
@@ -313,6 +318,7 @@ const getDashboardSummary = async (req, res) => {
       }
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch dashboard summary" });
   }
 };
