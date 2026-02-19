@@ -15,7 +15,11 @@ function DashboardLayout() {
     <div>
       <nav>
         {user?.role === 'participant' && (
-          <NavLink to="/participant">Dashboard</NavLink>
+          <>
+            <NavLink to="/participant">Dashboard</NavLink>
+            {' | '}
+            <NavLink to="/participant/events">Browse Events</NavLink>
+          </>
         )}
         {user?.role === 'organizer' && (
           <>

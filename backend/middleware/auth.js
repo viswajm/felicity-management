@@ -22,6 +22,25 @@ const verifyToken = (req, res, next) => {
   }
 };
 
+const optionalVerifyToken = (req, res, next) => {
+  try {
+    const header = req.headers.authorization || "";
+    const [type, token] = header.split(" ");
+
+    if (type === "Bearer" && token && process.env.JWT_SECRET) {
+      try {
+        req.user = jwt.verify(token, process.env.JWT_SECRET);
+      } catch (err) {
+        // Invalid token — treat as unauthenticated
+        req.user = null;
+      }
+    }
+  } catch (err) {
+    req.user = null;
+  }
+  return next();
+};
+
 const checkRole = (roles = []) => (req, res, next) => {
   if (!req.user || !roles.includes(req.user.role)) {
     return res.status(403).json({ message: "Forbidden" });
@@ -30,4 +49,4 @@ const checkRole = (roles = []) => (req, res, next) => {
   return next();
 };
 
-module.exports = { verifyToken, checkRole };
+module.exports = { verifyToken, optionalVerifyToken, checkRole };

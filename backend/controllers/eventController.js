@@ -56,7 +56,7 @@ const createEvent = async (req, res) => {
 // Get all events with filters
 const getAllEvents = async (req, res) => {
   try {
-    const { search, eventType, eligibility, startDate, endDate, organizerId, status, limit = 50 } = req.query;
+    const { search, eventType, eligibility, startDate, endDate, organizerId, status, limit = 50, tags, organizer, trending } = req.query;
 
     const query = { status: { $in: ['Published', 'Ongoing'] } }; // Default: show only published/ongoing events
 
@@ -90,8 +90,17 @@ const getAllEvents = async (req, res) => {
       if (endDate) query.startDate.$lte = new Date(endDate);
     }
 
-    if (organizerId) {
+    if (organizer) {
+      query.organizer = organizer;
+    } else if (organizerId) {
       query.organizer = organizerId;
+    }
+
+    if (tags) {
+      const tagList = tags.split(',').map(t => t.trim()).filter(Boolean);
+      if (tagList.length > 0) {
+        query.tags = { $in: tagList };
+      }
     }
 
     let events = await Event.find(query)
@@ -105,6 +114,17 @@ const getAllEvents = async (req, res) => {
       })
       .sort({ createdAt: -1 })
       .limit(parseInt(limit));
+
+    // Trending sort: order by total registration count descending
+    if (trending === 'true') {
+      const eventIds = events.map(e => e._id);
+      const regCounts = await Registration.aggregate([
+        { $match: { event: { $in: eventIds }, status: 'Registered' } },
+        { $group: { _id: '$event', count: { $sum: 1 } } }
+      ]);
+      const countMap = Object.fromEntries(regCounts.map(r => [r._id.toString(), r.count]));
+      events = [...events].sort((a, b) => (countMap[b._id.toString()] || 0) - (countMap[a._id.toString()] || 0));
+    }
 
     // Personalised sort for participants: preferred events first
     try {

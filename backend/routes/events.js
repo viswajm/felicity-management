@@ -1,5 +1,5 @@
 const express = require("express");
-const { verifyToken, checkRole } = require("../middleware/auth");
+const { verifyToken, optionalVerifyToken, checkRole } = require("../middleware/auth");
 const {
   createEvent,
   getAllEvents,
@@ -14,7 +14,7 @@ const {
 const router = express.Router();
 
 // Public routes (no auth required)
-router.get("/", getAllEvents); // Can be accessed by anyone but filters apply based on role
+router.get("/", optionalVerifyToken, getAllEvents); // Accessible to all; token decoded when present for role-based filtering/personalization
 router.get("/trending", getTrendingEvents);
 
 // Organizer-only routes
