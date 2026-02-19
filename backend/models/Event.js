@@ -32,7 +32,7 @@ const eventSchema = new mongoose.Schema({
   // Event Logistics - Required fields
   eligibility: {
     type: String,
-    enum: ['Open to all', 'IIIT students only', 'Non-IIIT students only', 'Clubs only'],
+    enum: ['Open to all', 'IIIT students only', 'Non-IIIT students only'],
     required: true
   }, // Eligibility criteria (e.g., "Open to all", "IIIT students only")
   registrationDeadline: {

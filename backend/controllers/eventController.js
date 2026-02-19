@@ -254,6 +254,20 @@ const updateEvent = async (req, res) => {
       }
     }
 
+    // Validate status transition
+    if (updates.status) {
+      const allowedTransitions = {
+        Draft: ['Published'],
+        Published: ['Ongoing'],
+        Ongoing: ['Completed'],
+        Completed: []
+      };
+      const currentStatus = event.status;
+      if (!allowedTransitions[currentStatus].includes(updates.status)) {
+        return res.status(400).json({ message: "Invalid status transition." });
+      }
+    }
+
     // Apply editing restrictions based on status
     if (event.status === 'Draft') {
       // Draft: free edits
@@ -331,7 +345,12 @@ const getOrganizerEvents = async (req, res) => {
         status: 'Completed'
       });
 
-      const revenue = registrations * (event.registrationFee || 0);
+      const completedPayments = await Registration.countDocuments({
+        event: event._id,
+        paymentStatus: 'Completed'
+      });
+
+      const revenue = completedPayments * (event.registrationFee || 0);
 
       return {
         ...event.toObject(),

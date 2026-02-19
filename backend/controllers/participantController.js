@@ -195,7 +195,7 @@ const registerForEvent = async (req, res) => {
     // Check registration limit
     const currentRegistrations = await Registration.countDocuments({
       event: eventId,
-      status: 'Registered'
+      status: { $in: ['Registered', 'Completed'] }
     });
 
     if (event.registrationLimit && currentRegistrations >= event.registrationLimit) {
@@ -232,9 +232,23 @@ const registerForEvent = async (req, res) => {
         return res.status(400).json({ message: `Maximum ${event.merchandiseDetails.purchaseLimitPerUser} items per user` });
       }
 
-      // Decrement stock
-      event.merchandiseDetails.stockQuantity -= requestedQty;
-      await event.save();
+      // Decrement stock atomically to prevent race conditions
+      const updatedEvent = await Event.findOneAndUpdate(
+        {
+          _id: eventId,
+          "merchandiseDetails.stockQuantity": { $gte: requestedQty }
+        },
+        {
+          $inc: {
+            "merchandiseDetails.stockQuantity": -requestedQty
+          }
+        },
+        { new: true }
+      );
+
+      if (!updatedEvent) {
+        return res.status(400).json({ message: "Insufficient stock available." });
+      }
     }
 
     // Generate ticket ID
