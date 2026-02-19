@@ -79,6 +79,8 @@ export default function OrganizerDashboard() {
                     <td>{regs}</td>
                     <td>₹{rev.toLocaleString()}</td>
                     <td>
+                      <Link to={`/organizer/events/${event._id}`}>View</Link>
+                      {' | '}
                       <Link to={`/organizer/edit/${event._id}`}>Edit</Link>
                       {event.status === 'Draft' && (
                         <>

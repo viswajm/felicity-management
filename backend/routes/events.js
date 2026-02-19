@@ -20,8 +20,9 @@ router.get("/trending", getTrendingEvents);
 // Organizer-only routes
 router.post("/", verifyToken, checkRole(['organizer']), createEvent);
 router.get("/organizer/my-events", verifyToken, checkRole(['organizer']), getOrganizerEvents);
-router.get("/:id", getEventById);
+router.get("/:id", optionalVerifyToken, getEventById);
 router.put("/:id", verifyToken, checkRole(['organizer']), updateEvent);
+router.patch("/:id", verifyToken, checkRole(['organizer']), updateEvent);
 router.delete("/:id", verifyToken, checkRole(['organizer']), deleteEvent);
 router.post("/:id/publish", verifyToken, checkRole(['organizer']), publishEvent);
 

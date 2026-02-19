@@ -52,6 +52,27 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleToggleStatus = async (id, currentlyApproved) => {
+    try {
+      await api.put(`/admin/organizers/${id}`, { isApproved: !currentlyApproved });
+      setOrganizers((prev) =>
+        prev.map((o) => (o.id === id ? { ...o, isApproved: !currentlyApproved } : o))
+      );
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to update organizer status.');
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this organizer?')) return;
+    try {
+      await api.delete(`/admin/organizers/${id}`);
+      setOrganizers((prev) => prev.filter((o) => o.id !== id));
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete organizer.');
+    }
+  };
+
   if (loading) return <p style={styles.status}>Loading...</p>;
   if (error) return <p style={{ ...styles.status, color: 'red' }}>{error}</p>;
   if (!summary) return <p style={styles.status}>No data available.</p>;
@@ -118,6 +139,20 @@ export default function AdminDashboard() {
                           style={styles.resetBtn}
                         >
                           {resetting[org.id] ? 'Resetting…' : 'Reset Password'}
+                        </button>
+                        {' '}
+                        <button
+                          onClick={() => handleToggleStatus(org.id, org.isApproved)}
+                          style={{ ...styles.resetBtn, backgroundColor: org.isApproved ? '#ef4444' : '#22c55e' }}
+                        >
+                          {org.isApproved ? 'Disable' : 'Enable'}
+                        </button>
+                        {' '}
+                        <button
+                          onClick={() => handleDelete(org.id)}
+                          style={{ ...styles.resetBtn, backgroundColor: '#991b1b' }}
+                        >
+                          Delete
                         </button>
                       </td>
                     </tr>

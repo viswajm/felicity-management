@@ -32,6 +32,9 @@ export default function BrowseEvents() {
   const [eventType, setEventType] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [trending, setTrending] = useState(false);
+  const [eligibility, setEligibility] = useState('');
+  const [startDateFrom, setStartDateFrom] = useState('');
+  const [startDateTo, setStartDateTo] = useState('');
 
   // Debounce ref for search
   const debounceRef = useRef(null);
@@ -91,6 +94,9 @@ export default function BrowseEvents() {
           if (eventType) params.eventType = eventType;
           if (tagsInput.trim()) params.tags = tagsInput.trim();
           if (trending) params.trending = 'true';
+          if (eligibility) params.eligibility = eligibility;
+          if (startDateFrom) params.startDateFrom = startDateFrom;
+          if (startDateTo) params.startDateTo = startDateTo;
 
           const res = await api.get('/events', { params });
           merged = res.data.events || [];
@@ -108,7 +114,7 @@ export default function BrowseEvents() {
 
     fetchEvents();
     return () => { cancelled = true; };
-  }, [debouncedSearch, eventType, tagsInput, trending, followedClubsMode, followedClubs]);
+  }, [debouncedSearch, eventType, tagsInput, trending, followedClubsMode, followedClubs, eligibility, startDateFrom, startDateTo]);
 
   return (
     <div>
@@ -149,6 +155,26 @@ export default function BrowseEvents() {
             onChange={(e) => setTrending(e.target.checked)}
           />
           Trending
+        </label>
+
+        <select
+          value={eligibility}
+          onChange={(e) => setEligibility(e.target.value)}
+          style={{ padding: '6px 10px' }}
+        >
+          <option value="">All Eligibility</option>
+          <option value="IIIT students only">IIIT students only</option>
+          <option value="Non-IIIT students only">Non-IIIT students only</option>
+          <option value="Open to all">Open to all</option>
+        </select>
+
+        <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          From:
+          <input type="date" value={startDateFrom} onChange={(e) => setStartDateFrom(e.target.value)} />
+        </label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          To:
+          <input type="date" value={startDateTo} onChange={(e) => setStartDateTo(e.target.value)} />
         </label>
 
         {followedClubs.length > 0 && (

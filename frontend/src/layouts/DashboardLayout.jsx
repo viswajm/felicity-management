@@ -20,13 +20,19 @@ function DashboardLayout() {
             {' | '}
             <NavLink to="/participant/events">Browse Events</NavLink>
             {' | '}
+            <NavLink to="/participant/organizers">Clubs / Organizers</NavLink>
+            {' | '}
+            <NavLink to="/participant/profile">Profile</NavLink>
+            {' | '}
           </>
         )}
         {user?.role === 'organizer' && (
           <>
-            <NavLink to="/organizer">My Events</NavLink>
+            <NavLink to="/organizer">Dashboard</NavLink>
             {' | '}
             <NavLink to="/organizer/create">Create Event</NavLink>
+            {' | '}
+            <NavLink to="/organizer/profile">Profile</NavLink>
             {' | '}
           </>
         )}
@@ -35,6 +41,8 @@ function DashboardLayout() {
             <NavLink to="/admin">Dashboard</NavLink>
             {' | '}
             <NavLink to="/admin/create-organizer">Create Organizer</NavLink>
+            {' | '}
+            <NavLink to="/admin/password-reset-requests">Password Resets</NavLink>
             {' | '}
           </>
         )}

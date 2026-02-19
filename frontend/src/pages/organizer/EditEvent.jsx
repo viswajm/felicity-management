@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 import api from '../../api/axios';
 
 // Fields freely editable only in Draft status
@@ -18,7 +18,7 @@ export default function EditEvent() {
     title: '',
     description: '',
     eventType: 'Normal',
-    eligibility: 'Both',
+    eligibility: 'Open to all',
     registrationDeadline: '',
     startDate: '',
     endDate: '',
@@ -160,9 +160,9 @@ export default function EditEvent() {
             onChange={handleChange}
             disabled={isDisabled('eligibility')}
           >
-            <option value="IIIT">IIIT</option>
-            <option value="Non-IIIT">Non-IIIT</option>
-            <option value="Both">Both</option>
+            <option value="IIIT students only">IIIT students only</option>
+            <option value="Non-IIIT students only">Non-IIIT students only</option>
+            <option value="Open to all">Open to all</option>
           </select>
         </div>
         <div>

@@ -29,6 +29,13 @@ export default function EventDetail() {
   const [regError, setRegError] = useState('');
   const [regSuccess, setRegSuccess] = useState('');
 
+  // Custom form responses (for Normal events)
+  const [formResponses, setFormResponses] = useState({});
+
+  // Merchandise selections
+  const [selectedVariant, setSelectedVariant] = useState('');
+  const [quantity, setQuantity] = useState(1);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -52,12 +59,31 @@ export default function EventDetail() {
     return () => { cancelled = true; };
   }, [id]);
 
+  function handleFormChange(label, value) {
+    setFormResponses((prev) => ({ ...prev, [label]: value }));
+  }
+
   async function handleRegister() {
     setRegError('');
     setRegSuccess('');
     setRegistering(true);
     try {
-      await api.post('/participants/register-event', { eventId: id });
+      const body = { eventId: id };
+
+      // Attach custom form responses for Normal events
+      if (event.eventType === 'Normal' && event.customFormSchema?.length > 0) {
+        body.formResponses = formResponses;
+      }
+
+      // Attach merchandise details for Merchandise events
+      if (event.eventType === 'Merchandise') {
+        body.merchandiseDetails = {
+          variant: selectedVariant,
+          quantity: Number(quantity),
+        };
+      }
+
+      await api.post('/participants/register-event', body);
       setIsRegistered(true);
       setRegistrationCount((c) => c + 1);
       setRegSuccess('Successfully registered!');
@@ -75,6 +101,10 @@ export default function EventDetail() {
   const deadlinePassed = event.registrationDeadline && new Date(event.registrationDeadline) < new Date();
   const limitReached = event.registrationLimit && registrationCount >= event.registrationLimit;
   const canRegister = !isRegistered && !deadlinePassed && !limitReached && event.status !== 'Completed' && event.status !== 'Cancelled';
+
+  // Merchandise stock info
+  const merchandiseDetails = event.merchandiseDetails || {};
+  const variants = merchandiseDetails.variants || [];
 
   return (
     <div style={{ maxWidth: '720px' }}>
@@ -101,22 +131,115 @@ export default function EventDetail() {
       <h3>Description</h3>
       <p style={{ whiteSpace: 'pre-wrap' }}>{event.description || '—'}</p>
 
-      {event.eventType === 'Merchandise' && event.merchandiseDetails && Object.keys(event.merchandiseDetails).length > 0 && (
+      {/* Merchandise details */}
+      {event.eventType === 'Merchandise' && variants.length > 0 && (
+        <>
+          <h3>Merchandise Variants</h3>
+          <table style={{ borderCollapse: 'collapse', marginBottom: 12, width: '100%' }}>
+            <thead>
+              <tr>
+                <th style={{ padding: 4, textAlign: 'left' }}>Variant</th>
+                <th style={{ padding: 4, textAlign: 'left' }}>Price</th>
+                <th style={{ padding: 4, textAlign: 'left' }}>Stock</th>
+              </tr>
+            </thead>
+            <tbody>
+              {variants.map((v, i) => (
+                <tr key={i}>
+                  <td style={{ padding: 4 }}>{v.name || v}</td>
+                  <td style={{ padding: 4 }}>₹{v.price ?? event.registrationFee ?? 0}</td>
+                  <td style={{ padding: 4 }}>{v.stock != null ? v.stock : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      {event.eventType === 'Merchandise' && Object.keys(merchandiseDetails).length > 0 && variants.length === 0 && (
         <>
           <h3>Merchandise Details</h3>
           <pre style={{ background: '#f5f5f5', padding: '10px', borderRadius: '4px' }}>
-            {JSON.stringify(event.merchandiseDetails, null, 2)}
+            {JSON.stringify(merchandiseDetails, null, 2)}
           </pre>
         </>
       )}
 
+      {/* Registration section */}
       <div style={{ marginTop: '20px' }}>
         {isRegistered && <p style={{ color: 'green' }}>✓ You are registered for this event.</p>}
+
         {canRegister && (
-          <button type="button" onClick={handleRegister} disabled={registering} style={{ padding: '8px 18px' }}>
-            {registering ? 'Registering…' : 'Register'}
-          </button>
+          <div style={{ border: '1px solid #e2e8f0', padding: 16, borderRadius: 8, marginBottom: 12 }}>
+            <h4 style={{ marginTop: 0 }}>Register</h4>
+
+            {/* Custom form for Normal events */}
+            {event.eventType === 'Normal' && event.customFormSchema?.length > 0 && (
+              <fieldset style={{ marginBottom: 12 }}>
+                <legend>Registration Form</legend>
+                {event.customFormSchema
+                  .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+                  .map((field) => (
+                    <div key={field.label} style={{ marginBottom: 8 }}>
+                      <label><strong>{field.label}</strong>{field.required && ' *'}</label><br />
+                      {field.fieldType === 'text' && (
+                        <input
+                          value={formResponses[field.label] || ''}
+                          onChange={(e) => handleFormChange(field.label, e.target.value)}
+                          required={field.required}
+                        />
+                      )}
+                      {field.fieldType === 'dropdown' && (
+                        <select
+                          value={formResponses[field.label] || ''}
+                          onChange={(e) => handleFormChange(field.label, e.target.value)}
+                          required={field.required}
+                        >
+                          <option value="">Select…</option>
+                          {(field.options || []).map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      )}
+                      {field.fieldType === 'checkbox' && (
+                        <input
+                          type="checkbox"
+                          checked={!!formResponses[field.label]}
+                          onChange={(e) => handleFormChange(field.label, e.target.checked)}
+                        />
+                      )}
+                    </div>
+                  ))}
+              </fieldset>
+            )}
+
+            {/* Merchandise variant + quantity */}
+            {event.eventType === 'Merchandise' && (
+              <div style={{ marginBottom: 12 }}>
+                {variants.length > 0 && (
+                  <div style={{ marginBottom: 8 }}>
+                    <label><strong>Variant</strong></label><br />
+                    <select value={selectedVariant} onChange={(e) => setSelectedVariant(e.target.value)} required>
+                      <option value="">Select variant…</option>
+                      {variants.map((v, i) => (
+                        <option key={i} value={v.name || v}>{v.name || v}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div>
+                  <label><strong>Quantity</strong></label><br />
+                  <input type="number" min={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} style={{ width: 80 }} />
+                </div>
+              </div>
+            )}
+
+            <button type="button" onClick={handleRegister} disabled={registering} style={{ padding: '8px 18px' }}>
+              {registering ? 'Registering…' : 'Register'}
+            </button>
+          </div>
         )}
+
         {deadlinePassed && !isRegistered && <p style={{ color: '#888' }}>Registration deadline has passed.</p>}
         {limitReached && !isRegistered && <p style={{ color: '#888' }}>This event is full.</p>}
         {regError && <p style={{ color: 'red' }}>{regError}</p>}
