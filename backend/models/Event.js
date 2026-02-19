@@ -86,12 +86,17 @@ const eventSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
-// Validation: startDate should be before endDate
-eventSchema.pre('save', function (next) {
-  if (this.startDate && this.endDate && this.startDate > this.endDate) {
-    return next(new Error('Event start date must be before end date'));
+eventSchema.pre('save', async function () {
+  if (
+    this.startDate &&
+    this.endDate &&
+    this.startDate > this.endDate
+  ) {
+    throw new Error(
+      'Event start date must be before end date'
+    );
   }
-  next();
 });
+
 
 module.exports = mongoose.model('Event', eventSchema);

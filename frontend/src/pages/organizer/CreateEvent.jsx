@@ -6,7 +6,7 @@ const initialState = {
   title: '',
   description: '',
   eventType: 'Normal',
-  eligibility: 'Both',
+  eligibility: 'Open to all',
   registrationDeadline: '',
   startDate: '',
   endDate: '',
@@ -59,16 +59,16 @@ export default function CreateEvent() {
         <div>
           <label>Event Type</label><br />
           <select name="eventType" value={form.eventType} onChange={handleChange}>
-            <option value="Normal">Event</option>
+            <option value="Normal">Normal</option>
             <option value="Merchandise">Merchandise</option>
           </select>
         </div>
         <div>
           <label>Eligibility</label><br />
           <select name="eligibility" value={form.eligibility} onChange={handleChange}>
-            <option value="IIIT">IIIT</option>
-            <option value="Non-IIIT">Non-IIIT</option>
-            <option value="Both">Both</option>
+            <option value="IIIT students only">IIIT students only</option>
+            <option value="Non-IIIT students only">Non-IIIT students only</option>
+            <option value="Open to all">Open to all</option>
           </select>
         </div>
         <div>
@@ -79,7 +79,7 @@ export default function CreateEvent() {
           <label>Start Date</label><br />
           <input type="datetime-local" name="startDate" value={form.startDate} onChange={handleChange} required />
         </div>
-        <div>
+        <div>Event
           <label>End Date</label><br />
           <input type="datetime-local" name="endDate" value={form.endDate} onChange={handleChange} required />
         </div>

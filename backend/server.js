@@ -11,6 +11,13 @@ const PORT = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json());
 
+//Debug
+// app.use((req, res, next) => {
+// 	console.log(`${req.method} ${req.path} ${req.url}`);
+// 	next();
+// });
+
+
 // Routes
 
 app.get("/health", (req, res) => {
