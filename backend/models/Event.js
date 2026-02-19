@@ -63,10 +63,14 @@ const eventSchema = new mongoose.Schema({
   // For Normal Events: workshops, talks, competitions (Single participant registration)
   // Custom registration form - dynamic form builder
   customFormSchema: [{
-    label: String,        // Field label (e.g., "T-shirt Size", "Dietary Restrictions")
-    fieldType: String,    // Field type: "text", "dropdown", "file", "checkbox", "textarea"
+    label: { type: String },
+    fieldType: {
+      type: String,
+      enum: ['text', 'dropdown', 'checkbox', 'file']
+    },
     required: { type: Boolean, default: false },
-    options: [String]     // For dropdown fields (list of options)
+    options: [String],
+    order: { type: Number }
   }],
 
   // --- Merchandise Event Specifics ---

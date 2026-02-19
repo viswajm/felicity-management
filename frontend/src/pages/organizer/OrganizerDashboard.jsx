@@ -7,7 +7,8 @@ export default function OrganizerDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
+  function fetchEvents() {
+    setLoading(true);
     api.get('/events/organizer/my-events')
       .then((res) => {
         setEvents(res.data.events);
@@ -18,7 +19,20 @@ export default function OrganizerDashboard() {
       .finally(() => {
         setLoading(false);
       });
+  }
+
+  useEffect(() => {
+    fetchEvents();
   }, []);
+
+  async function publishEvent(eventId) {
+    try {
+      await api.patch(`/events/${eventId}`, { status: 'Published' });
+      fetchEvents();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to publish event.');
+    }
+  }
 
   if (loading) return <p>Loading events...</p>;
   if (error) return <p style={{ color: 'red' }}>{error}</p>;
@@ -66,6 +80,14 @@ export default function OrganizerDashboard() {
                     <td>₹{rev.toLocaleString()}</td>
                     <td>
                       <Link to={`/organizer/edit/${event._id}`}>Edit</Link>
+                      {event.status === 'Draft' && (
+                        <>
+                          {' | '}
+                          <button type="button" onClick={() => publishEvent(event._id)}>
+                            Publish Event
+                          </button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 );

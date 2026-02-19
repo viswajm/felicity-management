@@ -276,7 +276,7 @@ const updateEvent = async (req, res) => {
     if (updates.customFormSchema !== undefined) {
       const registrationCount = await Registration.countDocuments({ event: id });
       if (registrationCount > 0) {
-        return res.status(400).json({ message: "Registration form cannot be modified after first registration." });
+        return res.status(400).json({ message: "Form cannot be modified after registrations begin." });
       }
     }
 
