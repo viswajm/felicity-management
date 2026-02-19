@@ -2,6 +2,7 @@ const User = require("../models/User");
 const OrganizerProfile = require("../models/Organizer");
 const Event = require("../models/Event");
 const Registration = require("../models/Registration");
+const PasswordResetRequest = require("../models/PasswordResetRequest");
 const bcrypt = require("bcrypt");
 
 // Get organizer profile
@@ -328,6 +329,29 @@ const changePassword = async (req, res) => {
   return res.status(403).json({ message: "Organizer password reset must be handled by Admin." });
 };
 
+// Request password reset (creates a Pending request for admin to handle)
+const requestPasswordReset = async (req, res) => {
+  try {
+    const organizerId = req.user.sub;
+
+    const existing = await PasswordResetRequest.findOne({
+      organizer: organizerId,
+      status: 'Pending',
+    });
+
+    if (existing) {
+      return res.status(400).json({ message: 'Request already pending' });
+    }
+
+    await PasswordResetRequest.create({ organizer: organizerId });
+
+    return res.status(201).json({ message: 'Password reset request submitted.' });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || 'Failed to submit password reset request' });
+  }
+};
+
 module.exports = {
   getProfile,
   updateProfile,
@@ -335,5 +359,6 @@ module.exports = {
   getEventAnalytics,
   exportParticipantsCSV,
   getDashboardSummary,
-  changePassword
+  changePassword,
+  requestPasswordReset
 };

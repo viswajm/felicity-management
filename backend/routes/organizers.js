@@ -7,7 +7,8 @@ const {
   getEventAnalytics,
   exportParticipantsCSV,
   getDashboardSummary,
-  changePassword
+  changePassword,
+  requestPasswordReset
 } = require("../controllers/organizerController");
 
 const router = express.Router();
@@ -20,5 +21,6 @@ router.get("/events/:eventId/participants", verifyToken, checkRole(['organizer']
 router.get("/events/:eventId/analytics", verifyToken, checkRole(['organizer']), getEventAnalytics);
 router.get("/events/:eventId/export-csv", verifyToken, checkRole(['organizer']), exportParticipantsCSV);
 router.post("/change-password", verifyToken, checkRole(['organizer']), changePassword);
+router.post("/request-password-reset", verifyToken, checkRole(['organizer']), requestPasswordReset);
 
 module.exports = router;

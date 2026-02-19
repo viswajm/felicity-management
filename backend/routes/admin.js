@@ -7,7 +7,9 @@ const {
   toggleOrganizerStatus,
   deleteOrganizer,
   resetOrganizerPassword,
-  getDashboardSummary
+  getDashboardSummary,
+  getPasswordResetRequests,
+  handlePasswordResetRequest
 } = require("../controllers/adminController");
 
 const router = express.Router();
@@ -20,5 +22,7 @@ router.get("/organizers/:id", verifyToken, checkRole(['admin']), getOrganizerByI
 router.patch("/organizers/:id/toggle-status", verifyToken, checkRole(['admin']), toggleOrganizerStatus);
 router.delete("/organizers/:id", verifyToken, checkRole(['admin']), deleteOrganizer);
 router.post("/organizers/:id/reset-password", verifyToken, checkRole(['admin']), resetOrganizerPassword);
+router.get("/password-reset-requests", verifyToken, checkRole(['admin']), getPasswordResetRequests);
+router.patch("/password-reset-requests/:id", verifyToken, checkRole(['admin']), handlePasswordResetRequest);
 
 module.exports = router;

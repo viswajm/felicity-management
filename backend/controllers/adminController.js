@@ -2,6 +2,7 @@ const User = require("../models/User");
 const OrganizerProfile = require("../models/Organizer");
 const Event = require("../models/Event");
 const Registration = require("../models/Registration");
+const PasswordResetRequest = require("../models/PasswordResetRequest");
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 
@@ -234,6 +235,69 @@ const getDashboardSummary = async (req, res) => {
   }
 };
 
+// Get all pending password reset requests (admin only)
+const getPasswordResetRequests = async (req, res) => {
+  try {
+    const requests = await PasswordResetRequest.find({ status: 'Pending' })
+      .populate('organizer', 'email role')
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({ requests });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || 'Failed to fetch password reset requests' });
+  }
+};
+
+// Handle (approve/reject) a password reset request
+const handlePasswordResetRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { action } = req.body;
+
+    if (!['approve', 'reject'].includes(action)) {
+      return res.status(400).json({ message: "action must be 'approve' or 'reject'" });
+    }
+
+    const request = await PasswordResetRequest.findById(id);
+    if (!request) {
+      return res.status(404).json({ message: 'Password reset request not found' });
+    }
+
+    if (request.status !== 'Pending') {
+      return res.status(400).json({ message: 'Request has already been handled' });
+    }
+
+    if (action === 'approve') {
+      const newPassword = crypto.randomBytes(8).toString('hex');
+      const hashed = await bcrypt.hash(newPassword, 10);
+
+      await User.findByIdAndUpdate(request.organizer, { password: hashed });
+
+      request.status = 'Approved';
+      request.handledBy = req.user.sub;
+      request.handledAt = new Date();
+      await request.save();
+
+      return res.status(200).json({
+        message: 'Password reset approved.',
+        newPassword,
+      });
+    }
+
+    // reject
+    request.status = 'Rejected';
+    request.handledBy = req.user.sub;
+    request.handledAt = new Date();
+    await request.save();
+
+    return res.status(200).json({ message: 'Password reset request rejected.' });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || 'Failed to handle password reset request' });
+  }
+};
+
 module.exports = {
   createOrganizer,
   getAllOrganizers,
@@ -241,5 +305,7 @@ module.exports = {
   toggleOrganizerStatus,
   deleteOrganizer,
   resetOrganizerPassword,
-  getDashboardSummary
+  getDashboardSummary,
+  getPasswordResetRequests,
+  handlePasswordResetRequest
 };
