@@ -18,7 +18,7 @@ export default function EditEvent() {
     title: '',
     description: '',
     eventType: 'Normal',
-    eligibility: '',
+    eligibility: 'Both',
     registrationDeadline: '',
     startDate: '',
     endDate: '',
@@ -42,7 +42,7 @@ export default function EditEvent() {
           title: e.title || '',
           description: e.description || '',
           eventType: e.eventType || 'Normal',
-          eligibility: e.eligibility || '',
+          eligibility: e.eligibility || 'Both',
           registrationDeadline: toDatetimeLocal(e.registrationDeadline),
           startDate: toDatetimeLocal(e.startDate),
           endDate: toDatetimeLocal(e.endDate),
@@ -154,13 +154,16 @@ export default function EditEvent() {
         </div>
         <div>
           <label>Eligibility</label><br />
-          <input
+          <select
             name="eligibility"
             value={form.eligibility}
             onChange={handleChange}
             disabled={isDisabled('eligibility')}
-            required
-          />
+          >
+            <option value="IIIT">IIIT</option>
+            <option value="Non-IIIT">Non-IIIT</option>
+            <option value="Both">Both</option>
+          </select>
         </div>
         <div>
           <label>Registration Deadline</label><br />

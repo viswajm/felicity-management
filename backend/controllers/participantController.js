@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const User = require("../models/User");
 const ParticipantProfile = require("../models/Participant");
 const Registration = require("../models/Registration");
@@ -413,16 +414,18 @@ const toggleFollowOrganizer = async (req, res) => {
       return res.status(404).json({ message: "Profile not found" });
     }
 
-    const index = profile.followedClubs.indexOf(organizerId);
+    const index = profile.followedClubs.findIndex(
+      id => id.toString() === organizerId
+    );
     
-    if (index > -1) {
+    if (index !== -1) {
       // Unfollow
       profile.followedClubs.splice(index, 1);
       await profile.save();
       return res.status(200).json({ message: "Unfollowed successfully", following: false });
     } else {
       // Follow
-      profile.followedClubs.push(organizerId);
+      profile.followedClubs.push(new mongoose.Types.ObjectId(organizerId));
       await profile.save();
       return res.status(200).json({ message: "Followed successfully", following: true });
     }
