@@ -4,6 +4,7 @@ const User = require("../models/User");
 const ParticipantProfile = require("../models/Participant");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
+const { sendDiscordWebhook } = require('../utils/discordWebhook');
 
 // Create a new event (Organizer only)
 const createEvent = async (req, res) => {
@@ -273,6 +274,9 @@ const updateEvent = async (req, res) => {
       }
     }
 
+    const wasDraft = event.status === 'Draft';
+    const isPublishing = updates.status === 'Published';
+
     // Apply editing restrictions based on status
     if (event.status === 'Draft') {
       // Draft: free edits
@@ -293,6 +297,19 @@ const updateEvent = async (req, res) => {
     }
 
     await event.save();
+
+    // Send Discord webhook notification on Draft → Published transition
+    if (wasDraft && isPublishing) {
+      try {
+        const organizerUser = await User.findById(event.organizer).populate('organizerProfile');
+        const webhookUrl = organizerUser && organizerUser.organizerProfile
+          ? organizerUser.organizerProfile.discordWebhook
+          : null;
+        await sendDiscordWebhook(webhookUrl, event);
+      } catch (webhookErr) {
+        console.error('Discord webhook failed:', webhookErr.message);
+      }
+    }
 
     return res.status(200).json({ message: "Event updated successfully", event });
   } catch (error) {
