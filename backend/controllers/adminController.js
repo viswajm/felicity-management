@@ -19,15 +19,14 @@ const createOrganizer = async (req, res) => {
       return res.status(400).json({ message: "Description is required." });
     }
 
-    // Auto-generate email and password based on organization name
-    const emailPrefix = organizationName.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const organizerEmail = `${emailPrefix}@iiit.ac.in`;
+    // Use contactEmail as the login email
+    const organizerEmail = contactEmail.trim();
     const autoPassword = crypto.randomBytes(8).toString('hex');
 
     // Check if email already exists
     const existing = await User.findOne({ email: organizerEmail });
     if (existing) {
-      return res.status(409).json({ message: "Organizer with similar name already exists. Please use a unique name." });
+      return res.status(400).json({ message: "Email already exists" });
     }
 
     const hashedPassword = await bcrypt.hash(autoPassword, 10);
