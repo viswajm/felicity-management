@@ -35,6 +35,7 @@ const getProfile = async (req, res) => {
       }
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch profile" });
   }
 };
@@ -71,6 +72,7 @@ const updateProfile = async (req, res) => {
 
     return res.status(200).json({ message: "Profile updated successfully" });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to update profile" });
   }
 };
@@ -95,6 +97,7 @@ const completeOnboarding = async (req, res) => {
 
     return res.status(200).json({ message: "Onboarding completed successfully" });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to complete onboarding" });
   }
 };
@@ -153,6 +156,7 @@ const getDashboard = async (req, res) => {
       cancelledOrRejected
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch dashboard" });
   }
 };
@@ -251,26 +255,39 @@ const registerForEvent = async (req, res) => {
       }
     }
 
-    // Generate ticket ID
-    const ticketId = `TKT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    // Generate ticket ID with retry on duplicate key collision
+    let registration;
+    let attempts = 0;
+    while (attempts < 3) {
+      try {
+        const ticketId = `TKT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+        const qrPayload = JSON.stringify({ ticketId, eventId, participantId: req.user.sub });
+        const qrCode = await QRCode.toDataURL(qrPayload);
 
-    // Generate QR code encoding ticketId, eventId, participantId
-    const qrPayload = JSON.stringify({ ticketId, eventId, participantId: req.user.sub });
-    const qrCode = await QRCode.toDataURL(qrPayload);
-
-    // Create registration
-    const registration = await Registration.create({
-      participant: req.user.sub,
-      event: eventId,
-      ticketId,
-      qrCode,
-      formResponses: formResponses || {},
-      merchandiseVariant: merchandiseVariant || {},
-      quantity: quantity || 1,
-      paymentStatus: event.registrationFee > 0 ? 'Pending' : 'Completed',
-      paymentAmount: event.registrationFee * (quantity || 1),
-      status: 'Registered'
-    });
+        registration = await Registration.create({
+          participant: req.user.sub,
+          event: eventId,
+          ticketId,
+          qrCode,
+          formResponses: formResponses || {},
+          merchandiseVariant: merchandiseVariant || {},
+          quantity: quantity || 1,
+          paymentStatus: event.registrationFee > 0 ? 'Pending' : 'Completed',
+          paymentAmount: event.registrationFee * (quantity || 1),
+          status: 'Registered'
+        });
+        break; // Success
+      } catch (err) {
+        if (err.code === 11000) {
+          attempts++;
+          if (attempts >= 3) {
+            return res.status(500).json({ message: "Unable to generate unique ticket." });
+          }
+        } else {
+          throw err;
+        }
+      }
+    }
 
     // Send confirmation email (non-blocking)
     try {
@@ -312,6 +329,7 @@ const registerForEvent = async (req, res) => {
       }
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Registration failed" });
   }
 };
@@ -344,6 +362,7 @@ const getRegistrationByTicket = async (req, res) => {
 
     return res.status(200).json({ registration });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch ticket" });
   }
 };
@@ -368,6 +387,7 @@ const getAllOrganizers = async (req, res) => {
 
     return res.status(200).json({ organizers: organizerList });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch organizers" });
   }
 };
@@ -408,6 +428,7 @@ const getOrganizerDetails = async (req, res) => {
       pastEvents
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch organizer details" });
   }
 };
@@ -444,6 +465,7 @@ const toggleFollowOrganizer = async (req, res) => {
       return res.status(200).json({ message: "Followed successfully", following: true });
     }
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to update follow status" });
   }
 };
@@ -475,6 +497,7 @@ const changePassword = async (req, res) => {
 
     return res.status(200).json({ message: "Password changed successfully" });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to change password" });
   }
 };

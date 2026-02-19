@@ -47,6 +47,7 @@ const createEvent = async (req, res) => {
 
     return res.status(201).json({ message: "Event created successfully", event });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to create event" });
   }
 };
@@ -55,7 +56,7 @@ const createEvent = async (req, res) => {
 const getAllEvents = async (req, res) => {
   try {
     const { search, eventType, eligibility, startDate, endDate, organizerId, status, limit = 50 } = req.query;
-    
+
     const query = { status: { $in: ['Published', 'Ongoing'] } }; // Default: show only published/ongoing events
 
     // Admin/Organizer can see drafts too
@@ -112,7 +113,7 @@ const getAllEvents = async (req, res) => {
         const header = req.headers.authorization || '';
         const [type, token] = header.split(' ');
         if (type === 'Bearer' && token && process.env.JWT_SECRET) {
-          try { caller = jwt.verify(token, process.env.JWT_SECRET); } catch (_) {}
+          try { caller = jwt.verify(token, process.env.JWT_SECRET); } catch (err) { console.error("JWT personalization decode failed:", err.message); }
         }
       }
 
@@ -139,12 +140,14 @@ const getAllEvents = async (req, res) => {
           });
         }
       }
-    } catch (_) {
+    } catch (err) {
+      console.error(err);
       // Non-blocking: if preference sort fails, return unmodified list
     }
 
     return res.status(200).json({ events, count: events.length });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch events" });
   }
 };
@@ -153,7 +156,7 @@ const getAllEvents = async (req, res) => {
 const getTrendingEvents = async (req, res) => {
   try {
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    
+
     const trending = await Registration.aggregate([
       {
         $match: {
@@ -187,6 +190,7 @@ const getTrendingEvents = async (req, res) => {
 
     return res.status(200).json({ events });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch trending events" });
   }
 };
@@ -195,7 +199,7 @@ const getTrendingEvents = async (req, res) => {
 const getEventById = async (req, res) => {
   try {
     const { id } = req.params;
-    
+
     const event = await Event.findById(id).populate({
       path: 'organizer',
       select: 'email',
@@ -204,14 +208,14 @@ const getEventById = async (req, res) => {
         select: 'organizationName'
       }
     });
-    
+
     if (!event) {
       return res.status(404).json({ message: "Event not found" });
     }
 
     // Get registration count
     const registrationCount = await Registration.countDocuments({ event: id, status: 'Registered' });
-    
+
     // Check if current user has registered
     let isRegistered = false;
     if (req.user && req.user.role === 'participant') {
@@ -219,12 +223,13 @@ const getEventById = async (req, res) => {
       isRegistered = !!registration;
     }
 
-    return res.status(200).json({ 
-      event, 
+    return res.status(200).json({
+      event,
       registrationCount,
       isRegistered
     });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch event" });
   }
 };
@@ -236,7 +241,7 @@ const updateEvent = async (req, res) => {
     const updates = req.body;
 
     const event = await Event.findById(id);
-    
+
     if (!event) {
       return res.status(404).json({ message: "Event not found" });
     }
@@ -291,6 +296,7 @@ const updateEvent = async (req, res) => {
 
     return res.status(200).json({ message: "Event updated successfully", event });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to update event" });
   }
 };
@@ -301,7 +307,7 @@ const deleteEvent = async (req, res) => {
     const { id } = req.params;
 
     const event = await Event.findById(id);
-    
+
     if (!event) {
       return res.status(404).json({ message: "Event not found" });
     }
@@ -321,6 +327,7 @@ const deleteEvent = async (req, res) => {
 
     return res.status(200).json({ message: "Event deleted successfully" });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to delete event" });
   }
 };
@@ -329,19 +336,19 @@ const deleteEvent = async (req, res) => {
 const getOrganizerEvents = async (req, res) => {
   try {
     const organizerId = req.user.sub;
-    
+
     const events = await Event.find({ organizer: organizerId })
       .sort({ createdAt: -1 });
 
     // Get registration counts and revenue for each event
     const eventsWithStats = await Promise.all(events.map(async (event) => {
-      const registrations = await Registration.countDocuments({ 
-        event: event._id, 
+      const registrations = await Registration.countDocuments({
+        event: event._id,
         status: { $in: ['Registered', 'Completed'] }
       });
-      
-      const completedRegistrations = await Registration.countDocuments({ 
-        event: event._id, 
+
+      const completedRegistrations = await Registration.countDocuments({
+        event: event._id,
         status: 'Completed'
       });
 
@@ -362,6 +369,7 @@ const getOrganizerEvents = async (req, res) => {
 
     return res.status(200).json({ events: eventsWithStats });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch organizer events" });
   }
 };
@@ -372,7 +380,7 @@ const publishEvent = async (req, res) => {
     const { id } = req.params;
 
     const event = await Event.findById(id);
-    
+
     if (!event) {
       return res.status(404).json({ message: "Event not found" });
     }
@@ -390,6 +398,7 @@ const publishEvent = async (req, res) => {
 
     return res.status(200).json({ message: "Event published successfully", event });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ message: error.message || "Failed to publish event" });
   }
 };
