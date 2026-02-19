@@ -7,6 +7,7 @@ import Register from './pages/auth/Register.jsx';
 import NotFound from './pages/shared/NotFound.jsx';
 import ParticipantDashboard from './pages/participant/ParticipantDashboard.jsx';
 import BrowseEvents from './pages/participant/BrowseEvents.jsx';
+import EventDetail from './pages/participant/EventDetail.jsx';
 import OrganizerDashboard from './pages/organizer/OrganizerDashboard.jsx';
 import CreateEvent from './pages/organizer/CreateEvent.jsx';
 import EditEvent from './pages/organizer/EditEvent.jsx';
@@ -45,6 +46,7 @@ function App() {
           >
             <Route index element={<ParticipantDashboard />} />
             <Route path="events" element={<BrowseEvents />} />
+            <Route path="events/:id" element={<EventDetail />} />
           </Route>
 
           {/* Organizer protected routes */}

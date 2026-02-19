@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 
@@ -183,7 +184,7 @@ export default function BrowseEvents() {
           <tbody>
             {events.map((event) => (
               <tr key={event._id}>
-                <td style={tdStyle}>{event.title}</td>
+                <td style={tdStyle}><Link to={`/participant/events/${event._id}`}>{event.title}</Link></td>
                 <td style={tdStyle}>{event.eventType}</td>
                 <td style={tdStyle}>{getOrganizerName(event.organizer)}</td>
                 <td style={tdStyle}>{formatDate(event.startDate)}</td>
