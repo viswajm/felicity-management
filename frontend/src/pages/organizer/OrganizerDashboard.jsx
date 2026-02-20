@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import api from '../../api/axios';
+import Spinner from '../../components/ui/Spinner';
+import ErrorBanner from '../../components/ui/ErrorBanner';
+import EmptyState from '../../components/ui/EmptyState';
+
+function formatDate(d) {
+  if (!d) return '—';
+  return new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
 
 export default function OrganizerDashboard() {
   const [events, setEvents] = useState([]);
@@ -10,20 +18,12 @@ export default function OrganizerDashboard() {
   function fetchEvents() {
     setLoading(true);
     api.get('/events/organizer/my-events')
-      .then((res) => {
-        setEvents(res.data.events);
-      })
-      .catch((err) => {
-        setError(err.response?.data?.message || 'Failed to load events.');
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+      .then((res) => setEvents(res.data.events))
+      .catch((err) => setError(err.response?.data?.message || 'Failed to load events.'))
+      .finally(() => setLoading(false));
   }
 
-  useEffect(() => {
-    fetchEvents();
-  }, []);
+  useEffect(() => { fetchEvents(); }, []);
 
   async function publishEvent(eventId) {
     try {
@@ -34,34 +34,35 @@ export default function OrganizerDashboard() {
     }
   }
 
-  if (loading) return <p>Loading events...</p>;
-  if (error) return <p style={{ color: 'red' }}>{error}</p>;
+  if (loading) return <Spinner />;
+  if (error) return <ErrorBanner message={error} />;
 
   const totalRegistrations = events.reduce((sum, e) => sum + (e.registrations ?? 0), 0);
   const totalRevenue = events.reduce(
-    (sum, e) => sum + (e.revenue ?? (e.registrations ?? 0) * (e.registrationFee ?? 0)),
-    0
+    (sum, e) => sum + (e.revenue ?? (e.registrations ?? 0) * (e.registrationFee ?? 0)), 0
   );
 
   return (
     <div>
-      <h2>My Events</h2>
-      <Link to="/organizer/create">+ Create Event</Link>
+      <div className="flex items-center" style={{ justifyContent: 'space-between', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+        <h2 className="page-title" style={{ marginBottom: 0 }}>My Events</h2>
+        <Link to="/organizer/create" className="btn btn-primary">+ Create Event</Link>
+      </div>
 
       {events.length === 0 ? (
-        <p>No events found.</p>
+        <EmptyState message="No events yet. Create your first event!" icon="🎉" />
       ) : (
-        <>
-          <table border="1" cellPadding="8" cellSpacing="0" style={{ marginTop: '1rem', borderCollapse: 'collapse' }}>
+        <div className="table-wrapper">
+          <table className="table">
             <thead>
               <tr>
                 <th>Title</th>
                 <th>Type</th>
                 <th>Start Date</th>
-                <th>Registration Deadline</th>
+                <th>Deadline</th>
                 <th>Status</th>
-                <th>Registrations</th>
-                <th>Revenue (₹)</th>
+                <th>Regs</th>
+                <th>Revenue</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -71,25 +72,23 @@ export default function OrganizerDashboard() {
                 const rev = event.revenue ?? regs * (event.registrationFee ?? 0);
                 return (
                   <tr key={event._id}>
-                    <td>{event.title}</td>
-                    <td>{event.eventType}</td>
-                    <td>{new Date(event.startDate).toLocaleDateString()}</td>
-                    <td>{new Date(event.registrationDeadline).toLocaleDateString()}</td>
-                    <td>{event.status}</td>
+                    <td><strong>{event.title}</strong></td>
+                    <td><span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span></td>
+                    <td>{formatDate(event.startDate)}</td>
+                    <td>{formatDate(event.registrationDeadline)}</td>
+                    <td><span className={`badge ${event.status === 'Published' ? 'badge-success' : event.status === 'Draft' ? 'badge-info' : 'badge-warning'}`}>{event.status}</span></td>
                     <td>{regs}</td>
                     <td>₹{rev.toLocaleString()}</td>
                     <td>
-                      <Link to={`/organizer/events/${event._id}`}>View</Link>
-                      {' | '}
-                      <Link to={`/organizer/edit/${event._id}`}>Edit</Link>
-                      {event.status === 'Draft' && (
-                        <>
-                          {' | '}
-                          <button type="button" onClick={() => publishEvent(event._id)}>
-                            Publish Event
+                      <div className="btn-group">
+                        <Link to={`/organizer/events/${event._id}`} className="btn btn-sm btn-outline">View</Link>
+                        <Link to={`/organizer/edit/${event._id}`} className="btn btn-sm btn-outline">Edit</Link>
+                        {event.status === 'Draft' && (
+                          <button type="button" className="btn btn-sm btn-success" onClick={() => publishEvent(event._id)}>
+                            Publish
                           </button>
-                        </>
-                      )}
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -104,7 +103,7 @@ export default function OrganizerDashboard() {
               </tr>
             </tfoot>
           </table>
-        </>
+        </div>
       )}
     </div>
   );

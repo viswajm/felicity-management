@@ -1,58 +1,80 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
+import logoImg from '../assets/logo.png';
 
-function DashboardLayout() {
+const NAV_CONFIG = {
+  participant: [
+    { to: '/participant', label: 'Dashboard', end: true },
+    { to: '/participant/events', label: 'Browse Events' },
+    { to: '/participant/organizers', label: 'Clubs / Organizers' },
+    { to: '/participant/profile', label: 'Profile' },
+  ],
+  organizer: [
+    { to: '/organizer', label: 'Dashboard', end: true },
+    { to: '/organizer/create', label: 'Create Event' },
+    { to: '/organizer/profile', label: 'Profile' },
+  ],
+  admin: [
+    { to: '/admin', label: 'Dashboard', end: true },
+    { to: '/admin/create-organizer', label: 'Create Organizer' },
+    { to: '/admin/password-reset-requests', label: 'Password Resets' },
+  ],
+};
+
+export default function DashboardLayout() {
   const { logout, user } = useAuth();
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   function handleLogout() {
     logout();
     navigate('/login');
   }
 
+  const links = user?.role === 'participant' && !user?.onboardingComplete
+    ? []
+    : NAV_CONFIG[user?.role] || [];
+
   return (
-    <div>
-      <nav>
-        {user?.role === 'participant' && user?.onboardingComplete && (
-          <>
-            <NavLink to="/participant">Dashboard</NavLink>
-            {' | '}
-            <NavLink to="/participant/events">Browse Events</NavLink>
-            {' | '}
-            <NavLink to="/participant/organizers">Clubs / Organizers</NavLink>
-            {' | '}
-            <NavLink to="/participant/profile">Profile</NavLink>
-            {' | '}
-          </>
-        )}
-        {user?.role === 'organizer' && (
-          <>
-            <NavLink to="/organizer">Dashboard</NavLink>
-            {' | '}
-            <NavLink to="/organizer/create">Create Event</NavLink>
-            {' | '}
-            <NavLink to="/organizer/profile">Profile</NavLink>
-            {' | '}
-          </>
-        )}
-        {user?.role === 'admin' && (
-          <>
-            <NavLink to="/admin">Dashboard</NavLink>
-            {' | '}
-            <NavLink to="/admin/create-organizer">Create Organizer</NavLink>
-            {' | '}
-            <NavLink to="/admin/password-reset-requests">Password Resets</NavLink>
-            {' | '}
-          </>
-        )}
-        <button type="button" onClick={handleLogout}>Logout</button>
+    <>
+      <nav className="navbar">
+        <a href="/" className="navbar-brand" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <img src={logoImg} alt="Felicity" style={{ height: 28, width: 28, borderRadius: 4 }} />
+          Felicity
+        </a>
+
+        <button
+          className="hamburger"
+          onClick={() => setMenuOpen((prev) => !prev)}
+          aria-label="Toggle navigation"
+        >
+          <span />
+          <span />
+          <span />
+        </button>
+
+        <div className={`nav-links${menuOpen ? ' open' : ''}`}>
+          {links.map((link) => (
+            <NavLink
+              key={link.to}
+              to={link.to}
+              end={link.end}
+              className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+              onClick={() => setMenuOpen(false)}
+            >
+              {link.label}
+            </NavLink>
+          ))}
+          <button type="button" className="nav-logout" onClick={handleLogout}>
+            Logout
+          </button>
+        </div>
       </nav>
-      <main>
+
+      <main className="page-container">
         <Outlet />
       </main>
-    </div>
+    </>
   );
 }
-
-export default DashboardLayout;

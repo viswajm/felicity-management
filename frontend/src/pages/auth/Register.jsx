@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, Link } from 'react-router';
 import api from '../../api/axios';
 
 const INITIAL_FORM = {
@@ -35,91 +35,65 @@ function Register() {
   }
 
   return (
-    <div>
-      <h1>Register</h1>
-      {error && <p role="alert">{error}</p>}
-      <form onSubmit={handleSubmit}>
-        <div>
-          <label htmlFor="firstName">First Name</label>
-          <input
-            id="firstName"
-            name="firstName"
-            type="text"
-            value={formData.firstName}
-            onChange={handleChange}
-            required
-          />
-        </div>
-        <div>
-          <label htmlFor="lastName">Last Name</label>
-          <input
-            id="lastName"
-            name="lastName"
-            type="text"
-            value={formData.lastName}
-            onChange={handleChange}
-            required
-          />
-        </div>
-        <div>
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            value={formData.email}
-            onChange={handleChange}
-            required
-          />
-        </div>
-        <div>
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            value={formData.password}
-            onChange={handleChange}
-            required
-          />
-        </div>
-        <div>
-          <label htmlFor="participantType">Participant Type</label>
-          <select
-            id="participantType"
-            name="participantType"
-            value={formData.participantType}
-            onChange={handleChange}
-            required
-          >
-            <option value="IIIT">IIIT</option>
-            <option value="Non-IIIT">Non-IIIT</option>
-          </select>
-        </div>
-        <div>
-          <label htmlFor="collegeName">College Name</label>
-          <input
-            id="collegeName"
-            name="collegeName"
-            type="text"
-            value={formData.collegeName}
-            onChange={handleChange}
-            required
-          />
-        </div>
-        <div>
-          <label htmlFor="contactNumber">Contact Number</label>
-          <input
-            id="contactNumber"
-            name="contactNumber"
-            type="tel"
-            value={formData.contactNumber}
-            onChange={handleChange}
-            required
-          />
-        </div>
-        <button type="submit">Register</button>
-      </form>
+    <div className="auth-page">
+      <div className="auth-card">
+        <h1 className="auth-title">Create Account</h1>
+        <p className="auth-subtitle">Register with your details</p>
+
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
+
+        <form onSubmit={handleSubmit}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="firstName">First Name</label>
+              <input id="firstName" name="firstName" className="input" type="text"
+                value={formData.firstName} onChange={handleChange} required />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="lastName">Last Name</label>
+              <input id="lastName" name="lastName" className="input" type="text"
+                value={formData.lastName} onChange={handleChange} required />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="email">Email</label>
+            <input id="email" name="email" className="input" type="email"
+              value={formData.email} onChange={handleChange} placeholder="you@example.com" required />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="password">Password</label>
+            <input id="password" name="password" className="input" type="password"
+              value={formData.password} onChange={handleChange} placeholder="••••••••" required />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="participantType">Participant Type</label>
+            <select id="participantType" name="participantType" className="select"
+              value={formData.participantType} onChange={handleChange} required>
+              <option value="IIIT">IIIT</option>
+              <option value="Non-IIIT">Non-IIIT</option>
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="collegeName">College Name</label>
+            <input id="collegeName" name="collegeName" className="input" type="text"
+              value={formData.collegeName} onChange={handleChange} required />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="contactNumber">Contact Number</label>
+            <input id="contactNumber" name="contactNumber" className="input" type="tel"
+              value={formData.contactNumber} onChange={handleChange} required />
+          </div>
+
+          <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '0.5rem' }}>
+            Register
+          </button>
+        </form>
+
+        <p className="auth-footer">
+          Already have an account? <Link to="/login">Login</Link>
+        </p>
+      </div>
     </div>
   );
 }

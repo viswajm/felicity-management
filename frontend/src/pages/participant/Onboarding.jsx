@@ -2,18 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
+import Spinner from '../../components/ui/Spinner';
+import ErrorBanner from '../../components/ui/ErrorBanner';
 
 const INTEREST_OPTIONS = [
-  'Technology',
-  'Cultural',
-  'Sports',
-  'Music',
-  'Art',
-  'Science',
-  'Literature',
-  'Gaming',
-  'Finance',
-  'Entrepreneurship',
+  'Technology', 'Cultural', 'Sports', 'Music', 'Art',
+  'Science', 'Literature', 'Gaming', 'Finance', 'Entrepreneurship',
 ];
 
 export default function Onboarding() {
@@ -25,12 +19,13 @@ export default function Onboarding() {
   const [organizers, setOrganizers] = useState([]);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api
-      .get('/participants/organizers/public')
+    api.get('/participants/organizers/public')
       .then((res) => setOrganizers(res.data))
-      .catch(() => setError('Failed to load organizers.'));
+      .catch(() => setError('Failed to load organizers.'))
+      .finally(() => setLoading(false));
   }, []);
 
   const toggleInterest = (interest) => {
@@ -59,55 +54,46 @@ export default function Onboarding() {
     }
   };
 
-  return (
-    <div style={{ maxWidth: 600, margin: '40px auto', padding: '0 16px' }}>
-      <h2>Complete Your Onboarding</h2>
+  if (loading) return <Spinner />;
 
-      {error && <p style={{ color: 'red' }}>{error}</p>}
+  return (
+    <div className="page-container-narrow">
+      <h2 className="page-title">Complete Your Onboarding</h2>
+
+      <ErrorBanner message={error} />
 
       <form onSubmit={handleSubmit}>
-        {/* Interests */}
-        <section style={{ marginBottom: 24 }}>
-          <h3>Select Your Interests</h3>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <fieldset className="mb-2">
+          <legend>Select Your Interests</legend>
+          <div className="checkbox-group">
             {INTEREST_OPTIONS.map((interest) => (
-              <label key={interest} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <input
-                  type="checkbox"
-                  checked={interests.includes(interest)}
-                  onChange={() => toggleInterest(interest)}
-                />
+              <label key={interest} className="checkbox-label">
+                <input type="checkbox" checked={interests.includes(interest)}
+                  onChange={() => toggleInterest(interest)} />
                 {interest}
               </label>
             ))}
           </div>
-        </section>
+        </fieldset>
 
-        {/* Clubs */}
-        <section style={{ marginBottom: 24 }}>
-          <h3>Follow Clubs / Organizers</h3>
+        <fieldset className="mb-2">
+          <legend>Follow Clubs / Organizers</legend>
           {organizers.length === 0 ? (
-            <p>No organizers available.</p>
+            <p className="text-muted">No organizers available.</p>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               {organizers.map((org) => (
-                <label key={org.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="checkbox"
-                    checked={followedClubs.includes(org.id)}
-                    onChange={() => toggleClub(org.id)}
-                  />
-                  <span>
-                    <strong>{org.organizationName}</strong>
-                    {org.category ? ` — ${org.category}` : ''}
-                  </span>
+                <label key={org.id} className="checkbox-label">
+                  <input type="checkbox" checked={followedClubs.includes(org.id)}
+                    onChange={() => toggleClub(org.id)} />
+                  <span><strong>{org.organizationName}</strong>{org.category ? ` — ${org.category}` : ''}</span>
                 </label>
               ))}
             </div>
           )}
-        </section>
+        </fieldset>
 
-        <button type="submit" disabled={submitting}>
+        <button type="submit" className="btn btn-primary" disabled={submitting}>
           {submitting ? 'Saving…' : 'Complete Onboarding'}
         </button>
       </form>

@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../api/axios';
+import Spinner from '../../components/ui/Spinner';
+import ErrorBanner from '../../components/ui/ErrorBanner';
+import EmptyState from '../../components/ui/EmptyState';
 
 function formatDate(d) {
     if (!d) return '—';
@@ -26,11 +29,8 @@ export default function PasswordResetRequests() {
         try {
             const { data } = await api.patch(`/admin/password-reset-requests/${reqId}`, { action });
             const fb = { status: 'success', message: data.message };
-            if (action === 'approve' && data.newPassword) {
-                fb.newPassword = data.newPassword;
-            }
+            if (action === 'approve' && data.newPassword) fb.newPassword = data.newPassword;
             setFeedback((prev) => ({ ...prev, [reqId]: fb }));
-            // Remove from list
             setRequests((prev) => prev.filter((r) => r._id !== reqId));
         } catch (err) {
             setFeedback((prev) => ({
@@ -42,61 +42,64 @@ export default function PasswordResetRequests() {
         }
     }
 
-    if (loading) return <p>Loading…</p>;
-    if (error) return <p style={{ color: 'red' }}>{error}</p>;
+    if (loading) return <Spinner />;
+    if (error) return <ErrorBanner message={error} />;
 
     return (
-        <div style={{ maxWidth: 800, margin: '0 auto', padding: '2rem' }}>
-            <h2>Password Reset Requests</h2>
+        <div>
+            <h2 className="page-title">Password Reset Requests</h2>
 
             {requests.length === 0 ? (
-                <p>No pending password reset requests.</p>
+                <EmptyState message="No pending password reset requests." icon="🔒" />
             ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead>
-                        <tr>
-                            <th style={thStyle}>Organizer Email</th>
-                            <th style={thStyle}>Requested</th>
-                            <th style={thStyle}>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {requests.map((req) => {
-                            const fb = feedback[req._id];
-                            return (
-                                <React.Fragment key={req._id}>
-                                    <tr>
-                                        <td style={tdStyle}>{req.organizer?.email || '—'}</td>
-                                        <td style={tdStyle}>{formatDate(req.createdAt)}</td>
-                                        <td style={tdStyle}>
-                                            <button onClick={() => handleAction(req._id, 'approve')} disabled={processing[req._id]} style={{ marginRight: 8 }}>
-                                                {processing[req._id] ? '…' : 'Approve'}
-                                            </button>
-                                            <button onClick={() => handleAction(req._id, 'reject')} disabled={processing[req._id]}>
-                                                {processing[req._id] ? '…' : 'Reject'}
-                                            </button>
-                                        </td>
-                                    </tr>
-                                    {fb && (
+                <div className="table-wrapper">
+                    <table className="table">
+                        <thead>
+                            <tr>
+                                <th>Organizer Email</th>
+                                <th>Requested</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {requests.map((req) => {
+                                const fb = feedback[req._id];
+                                return (
+                                    <React.Fragment key={req._id}>
                                         <tr>
-                                            <td colSpan={3} style={{ padding: '4px 8px' }}>
-                                                {fb.status === 'success' ? (
-                                                    <span style={{ color: 'green' }}>{fb.message}{fb.newPassword && <> | New password: <strong>{fb.newPassword}</strong></>}</span>
-                                                ) : (
-                                                    <span style={{ color: 'red' }}>{fb.message}</span>
-                                                )}
+                                            <td>{req.organizer?.email || '—'}</td>
+                                            <td>{formatDate(req.createdAt)}</td>
+                                            <td>
+                                                <div className="btn-group">
+                                                    <button className="btn btn-sm btn-success" onClick={() => handleAction(req._id, 'approve')} disabled={processing[req._id]}>
+                                                        {processing[req._id] ? '…' : 'Approve'}
+                                                    </button>
+                                                    <button className="btn btn-sm btn-danger" onClick={() => handleAction(req._id, 'reject')} disabled={processing[req._id]}>
+                                                        {processing[req._id] ? '…' : 'Reject'}
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
-                                    )}
-                                </React.Fragment>
-                            );
-                        })}
-                    </tbody>
-                </table>
+                                        {fb && (
+                                            <tr>
+                                                <td colSpan={3} style={{ padding: '0.5rem 1rem' }}>
+                                                    {fb.status === 'success' ? (
+                                                        <div className="alert alert-success" style={{ marginBottom: 0 }}>
+                                                            {fb.message}{fb.newPassword && <> | New password: <strong>{fb.newPassword}</strong></>}
+                                                        </div>
+                                                    ) : (
+                                                        <div className="alert alert-error" style={{ marginBottom: 0 }}>{fb.message}</div>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </React.Fragment>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
             )}
         </div>
     );
 }
-
-const thStyle = { textAlign: 'left', padding: '8px', borderBottom: '1px solid #ccc' };
-const tdStyle = { padding: '8px', borderBottom: '1px solid #eee' };

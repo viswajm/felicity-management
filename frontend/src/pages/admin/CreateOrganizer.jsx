@@ -2,10 +2,7 @@ import React, { useState } from 'react';
 import api from '../../api/axios';
 
 const INITIAL_FORM = {
-  organizationName: '',
-  category: '',
-  description: '',
-  contactEmail: '',
+  organizationName: '', category: '', description: '', contactEmail: '',
 };
 
 export default function CreateOrganizer() {
@@ -24,7 +21,6 @@ export default function CreateOrganizer() {
     setError(null);
     setCredentials(null);
     setSubmitting(true);
-
     try {
       const { data } = await api.post('/admin/organizers', form);
       setCredentials(data.credentials);
@@ -37,168 +33,41 @@ export default function CreateOrganizer() {
   };
 
   return (
-    <div style={styles.container}>
-      <h2 style={styles.heading}>Create Organizer</h2>
+    <div className="page-container-narrow" style={{ padding: 0 }}>
+      <h2 className="page-title">Create Organizer</h2>
 
       {credentials && (
-        <div style={styles.successBox}>
-          <p style={styles.successTitle}>Organizer created successfully.</p>
-          <p>
-            <strong>Login Email:</strong> {credentials.email}
-          </p>
-          <p>
-            <strong>Auto-generated Password:</strong> {credentials.password}
-          </p>
-          <p style={styles.successNote}>
-            Share these credentials with the organizer. The password cannot be recovered later.
-          </p>
+        <div className="alert alert-success">
+          <p><strong>Organizer created successfully.</strong></p>
+          <p className="mt-1"><strong>Login Email:</strong> {credentials.email}</p>
+          <p className="mt-1"><strong>Auto-generated Password:</strong> {credentials.password}</p>
+          <p className="mt-1 text-secondary" style={{ fontSize: '0.85rem' }}>Share these credentials with the organizer. The password cannot be recovered later.</p>
         </div>
       )}
 
-      {error && <p style={styles.errorBox}>{error}</p>}
+      {error && <div className="alert alert-error">{error}</div>}
 
-      <form onSubmit={handleSubmit} style={styles.form}>
-        <Field
-          label="Organization Name"
-          name="organizationName"
-          value={form.organizationName}
-          onChange={handleChange}
-          required
-        />
-        <Field
-          label="Category"
-          name="category"
-          value={form.category}
-          onChange={handleChange}
-          required
-        />
-        <Field
-          label="Contact Email"
-          name="contactEmail"
-          type="email"
-          value={form.contactEmail}
-          onChange={handleChange}
-          required
-        />
-        <div style={styles.fieldGroup}>
-          <label style={styles.label}>
-            Description <span style={styles.required}>*</span>
-          </label>
-          <textarea
-            name="description"
-            value={form.description}
-            onChange={handleChange}
-            required
-            rows={4}
-            style={styles.textarea}
-          />
+      <form onSubmit={handleSubmit}>
+        <div className="form-group">
+          <label className="form-label">Organization Name <span className="form-required">*</span></label>
+          <input className="input" name="organizationName" value={form.organizationName} onChange={handleChange} required />
         </div>
-
-        <button type="submit" disabled={submitting} style={styles.button}>
-          {submitting ? 'Creating...' : 'Create Organizer'}
+        <div className="form-group">
+          <label className="form-label">Category <span className="form-required">*</span></label>
+          <input className="input" name="category" value={form.category} onChange={handleChange} required />
+        </div>
+        <div className="form-group">
+          <label className="form-label">Contact Email <span className="form-required">*</span></label>
+          <input className="input" type="email" name="contactEmail" value={form.contactEmail} onChange={handleChange} required />
+        </div>
+        <div className="form-group">
+          <label className="form-label">Description <span className="form-required">*</span></label>
+          <textarea className="textarea" name="description" value={form.description} onChange={handleChange} required rows={4} />
+        </div>
+        <button type="submit" className="btn btn-primary" disabled={submitting}>
+          {submitting ? 'Creating…' : 'Create Organizer'}
         </button>
       </form>
     </div>
   );
 }
-
-function Field({ label, name, value, onChange, type = 'text', required }) {
-  return (
-    <div style={styles.fieldGroup}>
-      <label style={styles.label}>
-        {label} {required && <span style={styles.required}>*</span>}
-      </label>
-      <input
-        type={type}
-        name={name}
-        value={value}
-        onChange={onChange}
-        required={required}
-        style={styles.input}
-      />
-    </div>
-  );
-}
-
-const styles = {
-  container: {
-    padding: '2rem',
-    maxWidth: '560px',
-    margin: '0 auto',
-  },
-  heading: {
-    marginBottom: '1.5rem',
-    fontSize: '1.5rem',
-    fontWeight: '600',
-  },
-  form: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '1rem',
-  },
-  fieldGroup: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.25rem',
-  },
-  label: {
-    fontSize: '0.875rem',
-    fontWeight: '500',
-    color: '#334155',
-  },
-  required: {
-    color: 'red',
-  },
-  input: {
-    padding: '0.5rem 0.75rem',
-    border: '1px solid #cbd5e1',
-    borderRadius: '6px',
-    fontSize: '0.95rem',
-    outline: 'none',
-  },
-  textarea: {
-    padding: '0.5rem 0.75rem',
-    border: '1px solid #cbd5e1',
-    borderRadius: '6px',
-    fontSize: '0.95rem',
-    resize: 'vertical',
-    outline: 'none',
-  },
-  button: {
-    marginTop: '0.5rem',
-    padding: '0.6rem 1.25rem',
-    backgroundColor: '#2563eb',
-    color: '#fff',
-    border: 'none',
-    borderRadius: '6px',
-    fontSize: '0.95rem',
-    fontWeight: '500',
-    cursor: 'pointer',
-    alignSelf: 'flex-start',
-  },
-  successBox: {
-    marginBottom: '1rem',
-    padding: '1rem',
-    backgroundColor: '#f0fdf4',
-    border: '1px solid #86efac',
-    borderRadius: '6px',
-    color: '#166534',
-  },
-  successTitle: {
-    fontWeight: '600',
-    marginBottom: '0.5rem',
-  },
-  successNote: {
-    marginTop: '0.5rem',
-    fontSize: '0.8rem',
-    color: '#15803d',
-  },
-  errorBox: {
-    marginBottom: '1rem',
-    padding: '0.75rem 1rem',
-    backgroundColor: '#fef2f2',
-    border: '1px solid #fca5a5',
-    borderRadius: '6px',
-    color: '#991b1b',
-  },
-};

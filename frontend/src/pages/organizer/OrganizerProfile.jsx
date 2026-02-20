@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../api/axios';
+import Spinner from '../../components/ui/Spinner';
+import ErrorBanner from '../../components/ui/ErrorBanner';
 
 export default function OrganizerProfile() {
     const [profile, setProfile] = useState(null);
@@ -14,7 +16,6 @@ export default function OrganizerProfile() {
     const [contactEmail, setContactEmail] = useState('');
     const [discordWebhook, setDiscordWebhook] = useState('');
 
-    // Password reset request
     const [resetMsg, setResetMsg] = useState('');
     const [resetErr, setResetErr] = useState('');
 
@@ -38,9 +39,7 @@ export default function OrganizerProfile() {
         setSaving(true);
         setSaveMsg('');
         try {
-            await api.put('/organizers/profile', {
-                organizationName, category, description, contactEmail, discordWebhook,
-            });
+            await api.put('/organizers/profile', { organizationName, category, description, contactEmail, discordWebhook });
             setSaveMsg('Profile updated successfully.');
         } catch (err) {
             setSaveMsg(err.response?.data?.message || 'Failed to update profile.');
@@ -60,37 +59,53 @@ export default function OrganizerProfile() {
         }
     }
 
-    if (loading) return <p>Loading profile…</p>;
-    if (error) return <p style={{ color: 'red' }}>{error}</p>;
+    if (loading) return <Spinner />;
+    if (error) return <ErrorBanner message={error} />;
     if (!profile) return null;
 
     return (
-        <div style={{ maxWidth: 560, margin: '0 auto' }}>
-            <h2>Organizer Profile</h2>
-            <p><strong>Login Email:</strong> {profile.email} <em>(non-editable)</em></p>
+        <div className="page-container-narrow" style={{ padding: 0 }}>
+            <h2 className="page-title">Organizer Profile</h2>
+
+            <div className="card mb-2">
+                <p><strong>Login Email:</strong> {profile.email} <span className="text-muted">(non-editable)</span></p>
+            </div>
 
             <form onSubmit={handleSave}>
-                <div><label>Organization Name</label><br />
-                    <input value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} required /></div>
-                <div><label>Category</label><br />
-                    <input value={category} onChange={(e) => setCategory(e.target.value)} required /></div>
-                <div><label>Description</label><br />
-                    <textarea value={description} onChange={(e) => setDescription(e.target.value)} required rows={3} /></div>
-                <div><label>Contact Email</label><br />
-                    <input type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} required /></div>
-                <div><label>Discord Webhook URL</label><br />
-                    <input value={discordWebhook} onChange={(e) => setDiscordWebhook(e.target.value)} placeholder="https://discord.com/api/webhooks/..." /></div>
+                <div className="form-group">
+                    <label className="form-label">Organization Name <span className="form-required">*</span></label>
+                    <input className="input" value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} required />
+                </div>
+                <div className="form-group">
+                    <label className="form-label">Category <span className="form-required">*</span></label>
+                    <input className="input" value={category} onChange={(e) => setCategory(e.target.value)} required />
+                </div>
+                <div className="form-group">
+                    <label className="form-label">Description <span className="form-required">*</span></label>
+                    <textarea className="textarea" value={description} onChange={(e) => setDescription(e.target.value)} required rows={3} />
+                </div>
+                <div className="form-group">
+                    <label className="form-label">Contact Email <span className="form-required">*</span></label>
+                    <input className="input" type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} required />
+                </div>
+                <div className="form-group">
+                    <label className="form-label">Discord Webhook URL</label>
+                    <input className="input" value={discordWebhook} onChange={(e) => setDiscordWebhook(e.target.value)} placeholder="https://discord.com/api/webhooks/..." />
+                </div>
 
-                {saveMsg && <p style={{ color: saveMsg.includes('success') ? 'green' : 'red' }}>{saveMsg}</p>}
-                <button type="submit" disabled={saving} style={{ marginTop: 12 }}>{saving ? 'Saving…' : 'Save Profile'}</button>
+                {saveMsg && <div className={`alert ${saveMsg.includes('success') ? 'alert-success' : 'alert-error'}`}>{saveMsg}</div>}
+                <button type="submit" className="btn btn-primary" disabled={saving}>
+                    {saving ? 'Saving…' : 'Save Profile'}
+                </button>
             </form>
 
             <hr />
-            <h3>Password Reset</h3>
-            <p style={{ color: '#666' }}>Organizer passwords can only be reset by an Admin. Click below to submit a request.</p>
-            <button type="button" onClick={handleRequestReset}>Request Password Reset</button>
-            {resetMsg && <p style={{ color: 'green' }}>{resetMsg}</p>}
-            {resetErr && <p style={{ color: 'red' }}>{resetErr}</p>}
+
+            <h3 className="page-subtitle">Password Reset</h3>
+            <p className="text-secondary mb-2">Organizer passwords can only be reset by an Admin. Click below to submit a request.</p>
+            <button type="button" className="btn btn-warning" onClick={handleRequestReset}>Request Password Reset</button>
+            {resetMsg && <div className="alert alert-success mt-2">{resetMsg}</div>}
+            {resetErr && <div className="alert alert-error mt-2">{resetErr}</div>}
         </div>
     );
 }

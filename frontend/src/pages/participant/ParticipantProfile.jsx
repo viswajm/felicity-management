@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../api/axios';
+import Spinner from '../../components/ui/Spinner';
+import ErrorBanner from '../../components/ui/ErrorBanner';
 
 const INTEREST_OPTIONS = [
     'Technology', 'Cultural', 'Sports', 'Music', 'Art',
@@ -14,7 +16,6 @@ export default function ParticipantProfile() {
     const [saving, setSaving] = useState(false);
     const [saveMsg, setSaveMsg] = useState('');
 
-    // Editable fields
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
     const [contactNumber, setContactNumber] = useState('');
@@ -22,7 +23,6 @@ export default function ParticipantProfile() {
     const [interests, setInterests] = useState([]);
     const [followedClubs, setFollowedClubs] = useState([]);
 
-    // Password change
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [pwMsg, setPwMsg] = useState('');
@@ -53,9 +53,7 @@ export default function ParticipantProfile() {
         setSaving(true);
         setSaveMsg('');
         try {
-            await api.put('/participants/profile', {
-                firstName, lastName, contactNumber, collegeName, interests, followedClubs,
-            });
+            await api.put('/participants/profile', { firstName, lastName, contactNumber, collegeName, interests, followedClubs });
             setSaveMsg('Profile updated successfully.');
         } catch (err) {
             setSaveMsg(err.response?.data?.message || 'Failed to update profile.');
@@ -80,67 +78,93 @@ export default function ParticipantProfile() {
 
     const toggleInterest = (i) =>
         setInterests((prev) => (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]));
-
     const toggleClub = (id) =>
         setFollowedClubs((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-    if (loading) return <p>Loading profile…</p>;
-    if (error) return <p style={{ color: 'red' }}>{error}</p>;
+    if (loading) return <Spinner />;
+    if (error) return <ErrorBanner message={error} />;
     if (!profile) return null;
 
     return (
-        <div style={{ maxWidth: 600, margin: '0 auto' }}>
-            <h2>My Profile</h2>
+        <div className="page-container-narrow" style={{ padding: 0 }}>
+            <h2 className="page-title">My Profile</h2>
 
-            {/* Non-editable */}
-            <p><strong>Email:</strong> {profile.email}</p>
-            <p><strong>Participant Type:</strong> {profile.participantType}</p>
+            <div className="card mb-2">
+                <p><strong>Email:</strong> {profile.email}</p>
+                <p className="mt-1"><strong>Participant Type:</strong>{' '}
+                    <span className={`badge ${profile.participantType === 'IIIT' ? 'badge-info' : 'badge-warning'}`}>{profile.participantType}</span>
+                </p>
+            </div>
 
             <form onSubmit={handleSave}>
-                <div><label>First Name</label><br />
-                    <input value={firstName} onChange={(e) => setFirstName(e.target.value)} required /></div>
-                <div><label>Last Name</label><br />
-                    <input value={lastName} onChange={(e) => setLastName(e.target.value)} required /></div>
-                <div><label>Contact Number</label><br />
-                    <input value={contactNumber} onChange={(e) => setContactNumber(e.target.value)} required /></div>
-                <div><label>College / Organization</label><br />
-                    <input value={collegeName} onChange={(e) => setCollegeName(e.target.value)}
-                        disabled={profile.participantType === 'IIIT'} /></div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+                    <div className="form-group">
+                        <label className="form-label">First Name</label>
+                        <input className="input" value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+                    </div>
+                    <div className="form-group">
+                        <label className="form-label">Last Name</label>
+                        <input className="input" value={lastName} onChange={(e) => setLastName(e.target.value)} required />
+                    </div>
+                </div>
+                <div className="form-group">
+                    <label className="form-label">Contact Number</label>
+                    <input className="input" value={contactNumber} onChange={(e) => setContactNumber(e.target.value)} required />
+                </div>
+                <div className="form-group">
+                    <label className="form-label">College / Organization</label>
+                    <input className="input" value={collegeName} onChange={(e) => setCollegeName(e.target.value)}
+                        disabled={profile.participantType === 'IIIT'} />
+                </div>
 
-                <fieldset style={{ marginTop: 12 }}>
+                <fieldset className="mb-2">
                     <legend>Interests</legend>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    <div className="checkbox-group">
                         {INTEREST_OPTIONS.map((i) => (
-                            <label key={i}><input type="checkbox" checked={interests.includes(i)} onChange={() => toggleInterest(i)} /> {i}</label>
+                            <label key={i} className="checkbox-label">
+                                <input type="checkbox" checked={interests.includes(i)} onChange={() => toggleInterest(i)} /> {i}
+                            </label>
                         ))}
                     </div>
                 </fieldset>
 
-                <fieldset style={{ marginTop: 12 }}>
+                <fieldset className="mb-2">
                     <legend>Followed Clubs</legend>
-                    {organizers.length === 0 ? <p>No organizers available.</p> : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {organizers.length === 0 ? <p className="text-muted">No organizers available.</p> : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                             {organizers.map((o) => (
-                                <label key={o.id}><input type="checkbox" checked={followedClubs.includes(String(o.id))} onChange={() => toggleClub(String(o.id))} /> {o.organizationName}{o.category ? ` — ${o.category}` : ''}</label>
+                                <label key={o.id} className="checkbox-label">
+                                    <input type="checkbox" checked={followedClubs.includes(String(o.id))} onChange={() => toggleClub(String(o.id))} />
+                                    {o.organizationName}{o.category ? ` — ${o.category}` : ''}
+                                </label>
                             ))}
                         </div>
                     )}
                 </fieldset>
 
-                {saveMsg && <p style={{ color: saveMsg.includes('success') ? 'green' : 'red' }}>{saveMsg}</p>}
-                <button type="submit" disabled={saving} style={{ marginTop: 12 }}>{saving ? 'Saving…' : 'Save Profile'}</button>
+                {saveMsg && <div className={`alert ${saveMsg.includes('success') ? 'alert-success' : 'alert-error'}`}>{saveMsg}</div>}
+                <button type="submit" className="btn btn-primary" disabled={saving}>
+                    {saving ? 'Saving…' : 'Save Profile'}
+                </button>
             </form>
 
             <hr />
-            <h3>Change Password</h3>
+
+            <h3 className="page-subtitle">Change Password</h3>
             <form onSubmit={handlePasswordChange}>
-                <div><label>Current Password</label><br />
-                    <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required /></div>
-                <div><label>New Password</label><br />
-                    <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required /></div>
-                {pwMsg && <p style={{ color: 'green' }}>{pwMsg}</p>}
-                {pwErr && <p style={{ color: 'red' }}>{pwErr}</p>}
-                <button type="submit" style={{ marginTop: 8 }}>Change Password</button>
+                <div className="form-group">
+                    <label className="form-label">Current Password</label>
+                    <input className="input" type="password" value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)} required />
+                </div>
+                <div className="form-group">
+                    <label className="form-label">New Password</label>
+                    <input className="input" type="password" value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)} required />
+                </div>
+                {pwMsg && <div className="alert alert-success">{pwMsg}</div>}
+                {pwErr && <div className="alert alert-error">{pwErr}</div>}
+                <button type="submit" className="btn btn-outline">Change Password</button>
             </form>
         </div>
     );

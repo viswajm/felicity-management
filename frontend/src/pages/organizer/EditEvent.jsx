@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import api from '../../api/axios';
+import Spinner from '../../components/ui/Spinner';
+import ErrorBanner from '../../components/ui/ErrorBanner';
 
-// Fields freely editable only in Draft status
 const DRAFT_ONLY = ['title', 'eventType', 'eligibility', 'startDate', 'endDate', 'registrationFee'];
 
 function toDatetimeLocal(iso) {
   if (!iso) return '';
-  return iso.slice(0, 16); // "YYYY-MM-DDTHH:mm"
+  return iso.slice(0, 16);
 }
 
 export default function EditEvent() {
@@ -15,15 +16,8 @@ export default function EditEvent() {
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
-    title: '',
-    description: '',
-    eventType: 'Normal',
-    eligibility: 'Open to all',
-    registrationDeadline: '',
-    startDate: '',
-    endDate: '',
-    registrationLimit: '',
-    registrationFee: '',
+    title: '', description: '', eventType: 'Normal', eligibility: 'Open to all',
+    registrationDeadline: '', startDate: '', endDate: '', registrationLimit: '', registrationFee: '',
   });
   const [status, setStatus] = useState('');
   const [registrationCount, setRegistrationCount] = useState(0);
@@ -39,20 +33,13 @@ export default function EditEvent() {
         setStatus(e.status);
         setRegistrationCount(res.data.registrationCount ?? 0);
         setForm({
-          title: e.title || '',
-          description: e.description || '',
-          eventType: e.eventType || 'Normal',
-          eligibility: e.eligibility || 'Both',
-          registrationDeadline: toDatetimeLocal(e.registrationDeadline),
-          startDate: toDatetimeLocal(e.startDate),
-          endDate: toDatetimeLocal(e.endDate),
-          registrationLimit: e.registrationLimit ?? '',
-          registrationFee: e.registrationFee ?? '',
+          title: e.title || '', description: e.description || '', eventType: e.eventType || 'Normal',
+          eligibility: e.eligibility || 'Both', registrationDeadline: toDatetimeLocal(e.registrationDeadline),
+          startDate: toDatetimeLocal(e.startDate), endDate: toDatetimeLocal(e.endDate),
+          registrationLimit: e.registrationLimit ?? '', registrationFee: e.registrationFee ?? '',
         });
       })
-      .catch((err) => {
-        setError(err.response?.data?.message || 'Failed to load event.');
-      })
+      .catch((err) => setError(err.response?.data?.message || 'Failed to load event.'))
       .finally(() => setLoading(false));
   }, [id]);
 
@@ -73,159 +60,114 @@ export default function EditEvent() {
     setSubmitting(true);
     try {
       await api.put(`/events/${id}`, {
-        ...form,
-        registrationLimit: Number(form.registrationLimit),
-        registrationFee: Number(form.registrationFee),
+        ...form, registrationLimit: Number(form.registrationLimit), registrationFee: Number(form.registrationFee),
       });
       navigate('/organizer');
     } catch (err) {
-      const msg = err.response?.data?.message || 'Failed to update event.';
-      setFormError(msg);
+      setFormError(err.response?.data?.message || 'Failed to update event.');
     } finally {
       setSubmitting(false);
     }
   }
 
-  if (loading) return <p>Loading event...</p>;
-  if (error) return <p style={{ color: 'red' }}>{error}</p>;
+  if (loading) return <Spinner />;
+  if (error) return <ErrorBanner message={error} />;
 
   const fullyLocked = status === 'Ongoing' || status === 'Completed';
 
   return (
-    <div>
-      <h2>Edit Event</h2>
+    <div className="page-container-narrow" style={{ padding: 0 }}>
+      <h2 className="page-title">Edit Event</h2>
 
       {status && (
-        <p><strong>Status:</strong> {status}</p>
+        <p className="mb-2">
+          <strong>Status:</strong>{' '}
+          <span className={`badge ${status === 'Published' ? 'badge-success' : status === 'Draft' ? 'badge-info' : 'badge-warning'}`}>{status}</span>
+        </p>
       )}
 
       {status === 'Published' && (
-        <p style={{ color: '#888' }}>
+        <div className="alert alert-warning">
           This event is published. Only description, registration deadline, and registration limit can be changed.
-        </p>
+        </div>
       )}
 
       {fullyLocked && (
-        <p style={{ color: '#888' }}>
+        <div className="alert alert-warning">
           This event is {status.toLowerCase()} and cannot be edited.
-        </p>
+        </div>
       )}
 
       {registrationCount > 0 && (
-        <p style={{ color: '#888' }}>
+        <div className="alert alert-warning">
           {registrationCount} registration(s) exist. The custom registration form cannot be modified.
-        </p>
+        </div>
       )}
 
-      {formError && <p style={{ color: 'red' }}>{formError}</p>}
+      {formError && <div className="alert alert-error">{formError}</div>}
 
       <form onSubmit={handleSubmit}>
-        <div>
-          <label>Title</label><br />
-          <input
-            name="title"
-            value={form.title}
-            onChange={handleChange}
-            disabled={isDisabled('title')}
-            required
-          />
+        <div className="form-group">
+          <label className="form-label">Title</label>
+          <input className="input" name="title" value={form.title} onChange={handleChange} disabled={isDisabled('title')} required />
         </div>
-        <div>
-          <label>Description</label><br />
-          <textarea
-            name="description"
-            value={form.description}
-            onChange={handleChange}
-            disabled={isDisabled('description')}
-            required
-          />
+        <div className="form-group">
+          <label className="form-label">Description</label>
+          <textarea className="textarea" name="description" value={form.description} onChange={handleChange} disabled={isDisabled('description')} required />
         </div>
-        <div>
-          <label>Event Type</label><br />
-          <select
-            name="eventType"
-            value={form.eventType}
-            onChange={handleChange}
-            disabled={isDisabled('eventType')}
-          >
-            <option value="Normal">Event</option>
-            <option value="Merchandise">Merchandise</option>
-          </select>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+          <div className="form-group">
+            <label className="form-label">Event Type</label>
+            <select className="select" name="eventType" value={form.eventType} onChange={handleChange} disabled={isDisabled('eventType')}>
+              <option value="Normal">Event</option>
+              <option value="Merchandise">Merchandise</option>
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Eligibility</label>
+            <select className="select" name="eligibility" value={form.eligibility} onChange={handleChange} disabled={isDisabled('eligibility')}>
+              <option value="IIIT students only">IIIT students only</option>
+              <option value="Non-IIIT students only">Non-IIIT students only</option>
+              <option value="Open to all">Open to all</option>
+            </select>
+          </div>
         </div>
-        <div>
-          <label>Eligibility</label><br />
-          <select
-            name="eligibility"
-            value={form.eligibility}
-            onChange={handleChange}
-            disabled={isDisabled('eligibility')}
-          >
-            <option value="IIIT students only">IIIT students only</option>
-            <option value="Non-IIIT students only">Non-IIIT students only</option>
-            <option value="Open to all">Open to all</option>
-          </select>
+
+        <div className="form-group">
+          <label className="form-label">Registration Deadline</label>
+          <input className="input" type="datetime-local" name="registrationDeadline" value={form.registrationDeadline}
+            onChange={handleChange} disabled={isDisabled('registrationDeadline')} required />
         </div>
-        <div>
-          <label>Registration Deadline</label><br />
-          <input
-            type="datetime-local"
-            name="registrationDeadline"
-            value={form.registrationDeadline}
-            onChange={handleChange}
-            disabled={isDisabled('registrationDeadline')}
-            required
-          />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+          <div className="form-group">
+            <label className="form-label">Start Date</label>
+            <input className="input" type="datetime-local" name="startDate" value={form.startDate}
+              onChange={handleChange} disabled={isDisabled('startDate')} required />
+          </div>
+          <div className="form-group">
+            <label className="form-label">End Date</label>
+            <input className="input" type="datetime-local" name="endDate" value={form.endDate}
+              onChange={handleChange} disabled={isDisabled('endDate')} required />
+          </div>
         </div>
-        <div>
-          <label>Start Date</label><br />
-          <input
-            type="datetime-local"
-            name="startDate"
-            value={form.startDate}
-            onChange={handleChange}
-            disabled={isDisabled('startDate')}
-            required
-          />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+          <div className="form-group">
+            <label className="form-label">Registration Limit</label>
+            <input className="input" type="number" name="registrationLimit" value={form.registrationLimit}
+              onChange={handleChange} disabled={isDisabled('registrationLimit')} min="1" required />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Registration Fee (₹)</label>
+            <input className="input" type="number" name="registrationFee" value={form.registrationFee}
+              onChange={handleChange} disabled={isDisabled('registrationFee')} min="0" required />
+          </div>
         </div>
-        <div>
-          <label>End Date</label><br />
-          <input
-            type="datetime-local"
-            name="endDate"
-            value={form.endDate}
-            onChange={handleChange}
-            disabled={isDisabled('endDate')}
-            required
-          />
+
+        <div className="mt-2">
+          <button type="submit" className="btn btn-primary" disabled={submitting || fullyLocked}>
+            {submitting ? 'Saving…' : 'Save Changes'}
+          </button>
         </div>
-        <div>
-          <label>Registration Limit</label><br />
-          <input
-            type="number"
-            name="registrationLimit"
-            value={form.registrationLimit}
-            onChange={handleChange}
-            disabled={isDisabled('registrationLimit')}
-            min="1"
-            required
-          />
-        </div>
-        <div>
-          <label>Registration Fee (₹)</label><br />
-          <input
-            type="number"
-            name="registrationFee"
-            value={form.registrationFee}
-            onChange={handleChange}
-            disabled={isDisabled('registrationFee')}
-            min="0"
-            required
-          />
-        </div>
-        <br />
-        <button type="submit" disabled={submitting || fullyLocked}>
-          {submitting ? 'Saving...' : 'Save Changes'}
-        </button>
       </form>
     </div>
   );

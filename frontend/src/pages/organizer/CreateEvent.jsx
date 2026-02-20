@@ -3,20 +3,11 @@ import { useNavigate } from 'react-router';
 import api from '../../api/axios';
 
 const initialState = {
-  title: '',
-  description: '',
-  eventType: 'Normal',
-  eligibility: 'Open to all',
-  registrationDeadline: '',
-  startDate: '',
-  endDate: '',
-  registrationLimit: '',
-  registrationFee: '',
+  title: '', description: '', eventType: 'Normal', eligibility: 'Open to all',
+  registrationDeadline: '', startDate: '', endDate: '', registrationLimit: '', registrationFee: '',
 };
 
-function newField() {
-  return { label: '', fieldType: 'text', required: false, options: '' };
-}
+function newField() { return { label: '', fieldType: 'text', required: false, options: '' }; }
 
 export default function CreateEvent() {
   const [form, setForm] = useState(initialState);
@@ -30,36 +21,21 @@ export default function CreateEvent() {
     setForm((prev) => ({ ...prev, [name]: value }));
   }
 
-  // --- Form builder helpers ---
-  function addField() {
-    setCustomFormFields((prev) => [...prev, newField()]);
-  }
-
+  function addField() { setCustomFormFields((prev) => [...prev, newField()]); }
   function updateField(index, key, value) {
-    setCustomFormFields((prev) =>
-      prev.map((f, i) => (i === index ? { ...f, [key]: value } : f))
-    );
+    setCustomFormFields((prev) => prev.map((f, i) => (i === index ? { ...f, [key]: value } : f)));
   }
-
-  function removeField(index) {
-    setCustomFormFields((prev) => prev.filter((_, i) => i !== index));
-  }
-
+  function removeField(index) { setCustomFormFields((prev) => prev.filter((_, i) => i !== index)); }
   function moveUp(index) {
     if (index === 0) return;
     setCustomFormFields((prev) => {
-      const next = [...prev];
-      [next[index - 1], next[index]] = [next[index], next[index - 1]];
-      return next;
+      const next = [...prev];[next[index - 1], next[index]] = [next[index], next[index - 1]]; return next;
     });
   }
-
   function moveDown(index) {
     setCustomFormFields((prev) => {
       if (index === prev.length - 1) return prev;
-      const next = [...prev];
-      [next[index], next[index + 1]] = [next[index + 1], next[index]];
-      return next;
+      const next = [...prev];[next[index], next[index + 1]] = [next[index + 1], next[index]]; return next;
     });
   }
 
@@ -69,18 +45,12 @@ export default function CreateEvent() {
     setSubmitting(true);
     try {
       const customFormSchema = customFormFields.map((f, i) => ({
-        label: f.label,
-        fieldType: f.fieldType,
-        required: f.required,
-        options: f.fieldType === 'dropdown'
-          ? f.options.split(',').map((o) => o.trim()).filter(Boolean)
-          : [],
+        label: f.label, fieldType: f.fieldType, required: f.required,
+        options: f.fieldType === 'dropdown' ? f.options.split(',').map((o) => o.trim()).filter(Boolean) : [],
         order: i,
       }));
-
       await api.post('/events', {
-        ...form,
-        registrationLimit: Number(form.registrationLimit),
+        ...form, registrationLimit: Number(form.registrationLimit),
         registrationFee: Number(form.registrationFee),
         customFormSchema: form.eventType === 'Normal' ? customFormSchema : [],
       });
@@ -93,117 +63,111 @@ export default function CreateEvent() {
   }
 
   return (
-    <div>
-      <h2>Create Event</h2>
-      {error && <p style={{ color: 'red' }}>{error}</p>}
+    <div className="page-container-narrow" style={{ padding: 0 }}>
+      <h2 className="page-title">Create Event</h2>
+      {error && <div className="alert alert-error">{error}</div>}
+
       <form onSubmit={handleSubmit}>
-        <div>
-          <label>Title</label><br />
-          <input name="title" value={form.title} onChange={handleChange} required />
+        <div className="form-group">
+          <label className="form-label">Title <span className="form-required">*</span></label>
+          <input className="input" name="title" value={form.title} onChange={handleChange} required />
         </div>
-        <div>
-          <label>Description</label><br />
-          <textarea name="description" value={form.description} onChange={handleChange} required />
+        <div className="form-group">
+          <label className="form-label">Description <span className="form-required">*</span></label>
+          <textarea className="textarea" name="description" value={form.description} onChange={handleChange} required />
         </div>
-        <div>
-          <label>Event Type</label><br />
-          <select name="eventType" value={form.eventType} onChange={handleChange}>
-            <option value="Normal">Normal</option>
-            <option value="Merchandise">Merchandise</option>
-          </select>
-        </div>
-        <div>
-          <label>Eligibility</label><br />
-          <select name="eligibility" value={form.eligibility} onChange={handleChange}>
-            <option value="IIIT students only">IIIT students only</option>
-            <option value="Non-IIIT students only">Non-IIIT students only</option>
-            <option value="Open to all">Open to all</option>
-          </select>
-        </div>
-        <div>
-          <label>Registration Deadline</label><br />
-          <input type="datetime-local" name="registrationDeadline" value={form.registrationDeadline} onChange={handleChange} required />
-        </div>
-        <div>
-          <label>Start Date</label><br />
-          <input type="datetime-local" name="startDate" value={form.startDate} onChange={handleChange} required />
-        </div>
-        <div>
-          <label>End Date</label><br />
-          <input type="datetime-local" name="endDate" value={form.endDate} onChange={handleChange} required />
-        </div>
-        <div>
-          <label>Registration Limit</label><br />
-          <input type="number" name="registrationLimit" value={form.registrationLimit} onChange={handleChange} min="1" required />
-        </div>
-        <div>
-          <label>Registration Fee (₹)</label><br />
-          <input type="number" name="registrationFee" value={form.registrationFee} onChange={handleChange} min="0" required />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+          <div className="form-group">
+            <label className="form-label">Event Type</label>
+            <select className="select" name="eventType" value={form.eventType} onChange={handleChange}>
+              <option value="Normal">Normal</option>
+              <option value="Merchandise">Merchandise</option>
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Eligibility</label>
+            <select className="select" name="eligibility" value={form.eligibility} onChange={handleChange}>
+              <option value="IIIT students only">IIIT students only</option>
+              <option value="Non-IIIT students only">Non-IIIT students only</option>
+              <option value="Open to all">Open to all</option>
+            </select>
+          </div>
         </div>
 
-        {/* Form Builder — Normal events only */}
+        <div className="form-group">
+          <label className="form-label">Registration Deadline <span className="form-required">*</span></label>
+          <input className="input" type="datetime-local" name="registrationDeadline" value={form.registrationDeadline} onChange={handleChange} required />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+          <div className="form-group">
+            <label className="form-label">Start Date <span className="form-required">*</span></label>
+            <input className="input" type="datetime-local" name="startDate" value={form.startDate} onChange={handleChange} required />
+          </div>
+          <div className="form-group">
+            <label className="form-label">End Date <span className="form-required">*</span></label>
+            <input className="input" type="datetime-local" name="endDate" value={form.endDate} onChange={handleChange} required />
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+          <div className="form-group">
+            <label className="form-label">Registration Limit <span className="form-required">*</span></label>
+            <input className="input" type="number" name="registrationLimit" value={form.registrationLimit} onChange={handleChange} min="1" required />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Registration Fee (₹) <span className="form-required">*</span></label>
+            <input className="input" type="number" name="registrationFee" value={form.registrationFee} onChange={handleChange} min="0" required />
+          </div>
+        </div>
+
         {form.eventType === 'Normal' && (
-          <fieldset style={{ marginTop: '1rem' }}>
+          <fieldset className="mt-2">
             <legend>Custom Registration Form</legend>
             {customFormFields.map((field, index) => (
-              <div key={index} style={{ borderBottom: '1px solid #ccc', padding: '8px 0' }}>
-                <div>
-                  <label>Label</label><br />
-                  <input
-                    value={field.label}
-                    onChange={(e) => updateField(index, 'label', e.target.value)}
-                    placeholder="Field label"
-                  />
+              <div key={index} className="card mb-2" style={{ padding: '1rem' }}>
+                <div className="form-group">
+                  <label className="form-label">Field Label</label>
+                  <input className="input" value={field.label}
+                    onChange={(e) => updateField(index, 'label', e.target.value)} placeholder="Field label" />
                 </div>
-                <div>
-                  <label>Type</label><br />
-                  <select
-                    value={field.fieldType}
-                    onChange={(e) => updateField(index, 'fieldType', e.target.value)}
-                  >
-                    <option value="text">text</option>
-                    <option value="dropdown">dropdown</option>
-                    <option value="checkbox">checkbox</option>
-                    <option value="file">file</option>
-                  </select>
-                </div>
-                {field.fieldType === 'dropdown' && (
-                  <div>
-                    <label>Options (comma-separated)</label><br />
-                    <input
-                      value={field.options}
-                      onChange={(e) => updateField(index, 'options', e.target.value)}
-                      placeholder="e.g. Small, Medium, Large"
-                    />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.5rem', alignItems: 'end' }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">Type</label>
+                    <select className="select" value={field.fieldType}
+                      onChange={(e) => updateField(index, 'fieldType', e.target.value)}>
+                      <option value="text">text</option>
+                      <option value="dropdown">dropdown</option>
+                      <option value="checkbox">checkbox</option>
+                      <option value="file">file</option>
+                    </select>
                   </div>
-                )}
-                <div>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={field.required}
-                      onChange={(e) => updateField(index, 'required', e.target.checked)}
-                    />
-                    {' '}Required
+                  <label className="checkbox-label" style={{ paddingBottom: '0.5rem' }}>
+                    <input type="checkbox" checked={field.required}
+                      onChange={(e) => updateField(index, 'required', e.target.checked)} /> Required
                   </label>
                 </div>
-                <div style={{ marginTop: 4 }}>
-                  <button type="button" onClick={() => moveUp(index)} disabled={index === 0}>Move Up</button>
-                  {' '}
-                  <button type="button" onClick={() => moveDown(index)} disabled={index === customFormFields.length - 1}>Move Down</button>
-                  {' '}
-                  <button type="button" onClick={() => removeField(index)}>Remove</button>
+                {field.fieldType === 'dropdown' && (
+                  <div className="form-group mt-1">
+                    <label className="form-label">Options (comma-separated)</label>
+                    <input className="input" value={field.options}
+                      onChange={(e) => updateField(index, 'options', e.target.value)} placeholder="e.g. Small, Medium, Large" />
+                  </div>
+                )}
+                <div className="btn-group mt-1">
+                  <button type="button" className="btn btn-sm btn-outline" onClick={() => moveUp(index)} disabled={index === 0}>↑</button>
+                  <button type="button" className="btn btn-sm btn-outline" onClick={() => moveDown(index)} disabled={index === customFormFields.length - 1}>↓</button>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => removeField(index)}>Remove</button>
                 </div>
               </div>
             ))}
-            <button type="button" onClick={addField} style={{ marginTop: 8 }}>+ Add Field</button>
+            <button type="button" className="btn btn-outline" onClick={addField}>+ Add Field</button>
           </fieldset>
         )}
 
-        <br />
-        <button type="submit" disabled={submitting}>
-          {submitting ? 'Creating...' : 'Create Event'}
-        </button>
+        <div className="mt-3">
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? 'Creating…' : 'Create Event'}
+          </button>
+        </div>
       </form>
     </div>
   );

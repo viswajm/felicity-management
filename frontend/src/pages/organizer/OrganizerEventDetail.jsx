@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import api from '../../api/axios';
+import Spinner from '../../components/ui/Spinner';
+import ErrorBanner from '../../components/ui/ErrorBanner';
+import EmptyState from '../../components/ui/EmptyState';
 
 function formatDate(d) {
     if (!d) return '—';
@@ -17,7 +20,6 @@ export default function OrganizerEventDetail() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
-    // Filter state
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
 
@@ -36,7 +38,6 @@ export default function OrganizerEventDetail() {
             .finally(() => setLoading(false));
     }, [id]);
 
-    // Refetch participants with filters
     useEffect(() => {
         if (!event) return;
         const params = {};
@@ -61,83 +62,83 @@ export default function OrganizerEventDetail() {
             .catch(() => alert('Failed to export CSV.'));
     }
 
-    if (loading) return <p>Loading…</p>;
-    if (error) return <p style={{ color: 'red' }}>{error}</p>;
+    if (loading) return <Spinner />;
+    if (error) return <ErrorBanner message={error} />;
     if (!event) return null;
 
     return (
         <div>
-            <button type="button" onClick={() => navigate(-1)} style={{ marginBottom: 12 }}>← Back</button>
+            <button type="button" className="btn btn-outline mb-2" onClick={() => navigate(-1)}>← Back</button>
 
-            <h2>{event.title}</h2>
-            <p><strong>Type:</strong> {event.eventType} | <strong>Status:</strong> {event.status}</p>
-            <p><strong>Eligibility:</strong> {event.eligibility}</p>
-            <p><strong>Dates:</strong> {formatDate(event.startDate)} — {formatDate(event.endDate)}</p>
-            <p><strong>Registration Deadline:</strong> {formatDate(event.registrationDeadline)}</p>
-            <p><strong>Fee:</strong> ₹{event.registrationFee ?? 0}</p>
+            <h2 className="page-title" style={{ marginBottom: '0.5rem' }}>{event.title}</h2>
+
+            <div className="card mb-3">
+                <p><strong>Type:</strong> <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
+                    {' · '}<strong>Status:</strong> <span className={`badge ${event.status === 'Published' ? 'badge-success' : 'badge-info'}`}>{event.status}</span></p>
+                <p className="mt-1"><strong>Eligibility:</strong> {event.eligibility}</p>
+                <p className="mt-1"><strong>Dates:</strong> {formatDate(event.startDate)} — {formatDate(event.endDate)}</p>
+                <p className="mt-1"><strong>Registration Deadline:</strong> {formatDate(event.registrationDeadline)}</p>
+                <p className="mt-1"><strong>Fee:</strong> ₹{event.registrationFee ?? 0}</p>
+            </div>
 
             {analytics && (
                 <>
-                    <h3>Analytics</h3>
-                    <table style={{ borderCollapse: 'collapse', marginBottom: 16 }}>
-                        <tbody>
-                            <tr><td style={labelStyle}>Registrations</td><td>{analytics.totalRegistrations}</td></tr>
-                            <tr><td style={labelStyle}>Attended</td><td>{analytics.attendedCount}</td></tr>
-                            <tr><td style={labelStyle}>Cancelled</td><td>{analytics.cancelledCount}</td></tr>
-                            <tr><td style={labelStyle}>Revenue</td><td>₹{analytics.totalRevenue}</td></tr>
-                            <tr><td style={labelStyle}>Attendance Rate</td><td>{analytics.attendanceRate}%</td></tr>
-                        </tbody>
-                    </table>
+                    <h3 className="page-subtitle">Analytics</h3>
+                    <div className="stat-grid">
+                        <div className="stat-card"><p className="stat-label">Registrations</p><p className="stat-value">{analytics.totalRegistrations}</p></div>
+                        <div className="stat-card"><p className="stat-label">Attended</p><p className="stat-value">{analytics.attendedCount}</p></div>
+                        <div className="stat-card"><p className="stat-label">Cancelled</p><p className="stat-value">{analytics.cancelledCount}</p></div>
+                        <div className="stat-card"><p className="stat-label">Revenue</p><p className="stat-value">₹{analytics.totalRevenue}</p></div>
+                        <div className="stat-card"><p className="stat-label">Attendance</p><p className="stat-value">{analytics.attendanceRate}%</p></div>
+                    </div>
                 </>
             )}
 
-            <h3>Participants</h3>
-            <div style={{ display: 'flex', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
-                <input placeholder="Search by name or email…" value={search} onChange={(e) => setSearch(e.target.value)} style={{ padding: '6px 10px' }} />
-                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ padding: '6px 10px' }}>
+            <h3 className="page-subtitle">Participants</h3>
+            <div className="filter-bar">
+                <input className="input" placeholder="Search by name or email…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <select className="select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
                     <option value="">All Statuses</option>
                     <option value="Registered">Registered</option>
                     <option value="Completed">Completed</option>
                     <option value="Cancelled">Cancelled</option>
                     <option value="Rejected">Rejected</option>
                 </select>
-                <button type="button" onClick={handleExportCSV}>Export CSV</button>
+                <button type="button" className="btn btn-outline" onClick={handleExportCSV}>Export CSV</button>
             </div>
 
             {participants.length === 0 ? (
-                <p>No participants found.</p>
+                <EmptyState message="No participants found." icon="👥" />
             ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead>
-                        <tr>
-                            <th style={thStyle}>Name</th>
-                            <th style={thStyle}>Email</th>
-                            <th style={thStyle}>Reg Date</th>
-                            <th style={thStyle}>Ticket ID</th>
-                            <th style={thStyle}>Payment</th>
-                            <th style={thStyle}>Status</th>
-                            <th style={thStyle}>Attended</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {participants.map((p) => (
-                            <tr key={p.id}>
-                                <td style={tdStyle}>{p.participantName}</td>
-                                <td style={tdStyle}>{p.email}</td>
-                                <td style={tdStyle}>{formatDate(p.registrationDate)}</td>
-                                <td style={tdStyle}>{p.ticketId}</td>
-                                <td style={tdStyle}>{p.paymentStatus}</td>
-                                <td style={tdStyle}>{p.status}</td>
-                                <td style={tdStyle}>{p.attended ? 'Yes' : 'No'}</td>
+                <div className="table-wrapper">
+                    <table className="table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Reg Date</th>
+                                <th>Ticket ID</th>
+                                <th>Payment</th>
+                                <th>Status</th>
+                                <th>Attended</th>
                             </tr>
-                        ))}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {participants.map((p) => (
+                                <tr key={p.id}>
+                                    <td>{p.participantName}</td>
+                                    <td>{p.email}</td>
+                                    <td>{formatDate(p.registrationDate)}</td>
+                                    <td><code>{p.ticketId}</code></td>
+                                    <td><span className={`badge ${p.paymentStatus === 'Paid' ? 'badge-success' : 'badge-warning'}`}>{p.paymentStatus}</span></td>
+                                    <td><span className={`badge ${p.status === 'Registered' ? 'badge-success' : p.status === 'Cancelled' ? 'badge-danger' : 'badge-info'}`}>{p.status}</span></td>
+                                    <td>{p.attended ? <span className="text-success">✓ Yes</span> : 'No'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             )}
         </div>
     );
 }
-
-const labelStyle = { padding: '4px 12px 4px 0', fontWeight: 600 };
-const thStyle = { textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid #ccc' };
-const tdStyle = { padding: '6px 8px', borderBottom: '1px solid #eee' };

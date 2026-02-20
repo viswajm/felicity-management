@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router';
 import api from '../../api/axios';
+import Spinner from '../../components/ui/Spinner';
+import ErrorBanner from '../../components/ui/ErrorBanner';
+import EmptyState from '../../components/ui/EmptyState';
 
 function formatDate(d) {
     if (!d) return '—';
@@ -26,35 +29,58 @@ export default function OrganizerDetailView() {
             .finally(() => setLoading(false));
     }, [id]);
 
-    if (loading) return <p>Loading…</p>;
-    if (error) return <p style={{ color: 'red' }}>{error}</p>;
+    if (loading) return <Spinner />;
+    if (error) return <ErrorBanner message={error} />;
     if (!organizer) return null;
 
     return (
-        <div style={{ maxWidth: 700 }}>
-            <h2>{organizer.name}</h2>
-            <p><strong>Category:</strong> {organizer.category || '—'}</p>
-            <p><strong>Description:</strong> {organizer.description || '—'}</p>
-            <p><strong>Contact:</strong> {organizer.contactEmail || '—'}</p>
+        <div className="page-container-narrow" style={{ padding: 0 }}>
+            <h2 className="page-title">{organizer.name}</h2>
 
-            <h3>Upcoming Events</h3>
-            {upcoming.length === 0 ? <p>No upcoming events.</p> : (
-                <ul>
-                    {upcoming.map((e) => (
-                        <li key={e._id}>
-                            <Link to={`/participant/events/${e._id}`}>{e.title}</Link> — {e.eventType} — {formatDate(e.startDate)}
-                        </li>
-                    ))}
-                </ul>
+            <div className="card mb-3">
+                <p><strong>Category:</strong> {organizer.category || '—'}</p>
+                <p className="mt-1"><strong>Description:</strong> {organizer.description || '—'}</p>
+                <p className="mt-1"><strong>Contact:</strong> {organizer.contactEmail || '—'}</p>
+            </div>
+
+            <h3 className="page-subtitle">Upcoming Events</h3>
+            {upcoming.length === 0 ? (
+                <EmptyState message="No upcoming events." icon="📅" />
+            ) : (
+                <div className="table-wrapper mb-3">
+                    <table className="table">
+                        <thead><tr><th>Title</th><th>Type</th><th>Start Date</th></tr></thead>
+                        <tbody>
+                            {upcoming.map((e) => (
+                                <tr key={e._id}>
+                                    <td><Link to={`/participant/events/${e._id}`}>{e.title}</Link></td>
+                                    <td><span className={`badge ${e.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{e.eventType}</span></td>
+                                    <td>{formatDate(e.startDate)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             )}
 
-            <h3>Past Events</h3>
-            {past.length === 0 ? <p>No past events.</p> : (
-                <ul>
-                    {past.map((e) => (
-                        <li key={e._id}>{e.title} — {e.eventType} — {formatDate(e.startDate)}</li>
-                    ))}
-                </ul>
+            <h3 className="page-subtitle">Past Events</h3>
+            {past.length === 0 ? (
+                <EmptyState message="No past events." icon="📋" />
+            ) : (
+                <div className="table-wrapper">
+                    <table className="table">
+                        <thead><tr><th>Title</th><th>Type</th><th>Start Date</th></tr></thead>
+                        <tbody>
+                            {past.map((e) => (
+                                <tr key={e._id}>
+                                    <td>{e.title}</td>
+                                    <td><span className="badge badge-info">{e.eventType}</span></td>
+                                    <td>{formatDate(e.startDate)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             )}
         </div>
     );

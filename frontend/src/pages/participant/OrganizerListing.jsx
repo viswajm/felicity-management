@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import api from '../../api/axios';
+import Spinner from '../../components/ui/Spinner';
+import ErrorBanner from '../../components/ui/ErrorBanner';
+import EmptyState from '../../components/ui/EmptyState';
 
 export default function OrganizerListing() {
     const [organizers, setOrganizers] = useState([]);
@@ -34,48 +37,47 @@ export default function OrganizerListing() {
         }
     }
 
-    if (loading) return <p>Loading organizers…</p>;
-    if (error) return <p style={{ color: 'red' }}>{error}</p>;
+    if (loading) return <Spinner />;
+    if (error) return <ErrorBanner message={error} />;
 
     return (
         <div>
-            <h2>Clubs / Organizers</h2>
+            <h2 className="page-title">Clubs / Organizers</h2>
             {organizers.length === 0 ? (
-                <p>No organizers found.</p>
+                <EmptyState message="No organizers found." icon="🏢" />
             ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead>
-                        <tr>
-                            <th style={thStyle}>Name</th>
-                            <th style={thStyle}>Category</th>
-                            <th style={thStyle}>Contact</th>
-                            <th style={thStyle}>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {organizers.map((org) => {
-                            const isFollowing = followedClubs.includes(String(org.id));
-                            return (
-                                <tr key={org.id}>
-                                    <td style={tdStyle}>
-                                        <Link to={`/participant/organizers/${org.id}`}>{org.name}</Link>
-                                    </td>
-                                    <td style={tdStyle}>{org.category || '—'}</td>
-                                    <td style={tdStyle}>{org.contactEmail || '—'}</td>
-                                    <td style={tdStyle}>
-                                        <button type="button" onClick={() => toggleFollow(org.id)}>
-                                            {isFollowing ? 'Unfollow' : 'Follow'}
-                                        </button>
-                                    </td>
-                                </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
+                <div className="table-wrapper">
+                    <table className="table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Category</th>
+                                <th>Contact</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {organizers.map((org) => {
+                                const isFollowing = followedClubs.includes(String(org.id));
+                                return (
+                                    <tr key={org.id}>
+                                        <td><Link to={`/participant/organizers/${org.id}`}>{org.name}</Link></td>
+                                        <td>{org.category || '—'}</td>
+                                        <td>{org.contactEmail || '—'}</td>
+                                        <td>
+                                            <button type="button"
+                                                className={`btn btn-sm ${isFollowing ? 'btn-outline' : 'btn-primary'}`}
+                                                onClick={() => toggleFollow(org.id)}>
+                                                {isFollowing ? 'Unfollow' : 'Follow'}
+                                            </button>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
             )}
         </div>
     );
 }
-
-const thStyle = { textAlign: 'left', padding: '8px', borderBottom: '1px solid #ccc' };
-const tdStyle = { padding: '8px', borderBottom: '1px solid #eee' };

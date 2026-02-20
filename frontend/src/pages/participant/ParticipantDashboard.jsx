@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import api from '../../api/axios';
+import Spinner from '../../components/ui/Spinner';
+import ErrorBanner from '../../components/ui/ErrorBanner';
+import EmptyState from '../../components/ui/EmptyState';
 
 function formatDate(dateStr) {
   if (!dateStr) return '—';
   return new Date(dateStr).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
+    year: 'numeric', month: 'short', day: 'numeric',
   });
 }
 
@@ -37,30 +38,22 @@ export default function ParticipantDashboard() {
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <p>Loading dashboard…</p>;
-  if (error) return <p role="alert">Error: {error}</p>;
+  if (loading) return <Spinner />;
+  if (error) return <ErrorBanner message={error} />;
 
   const items = dashboard[tab] || [];
 
   return (
     <div>
-      <h1>My Dashboard</h1>
+      <h1 className="page-title">My Dashboard</h1>
 
-      {/* Tab selector */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+      <div className="tabs">
         {TABS.map((t) => (
           <button
             key={t.key}
             type="button"
             onClick={() => setTab(t.key)}
-            style={{
-              padding: '6px 14px',
-              fontWeight: tab === t.key ? 'bold' : 'normal',
-              borderBottom: tab === t.key ? '2px solid #333' : '2px solid transparent',
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-            }}
+            className={`tab${tab === t.key ? ' active' : ''}`}
           >
             {t.label} ({(dashboard[t.key] || []).length})
           </button>
@@ -68,47 +61,44 @@ export default function ParticipantDashboard() {
       </div>
 
       {items.length === 0 ? (
-        <p>No registrations in this category.</p>
+        <EmptyState message="No registrations in this category." />
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr>
-              <th style={thStyle}>Event</th>
-              <th style={thStyle}>Type</th>
-              <th style={thStyle}>Organizer</th>
-              <th style={thStyle}>Ticket ID</th>
-              <th style={thStyle}>Status</th>
-              <th style={thStyle}>Registered On</th>
-              <th style={thStyle}>QR</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((reg) => {
-              const ev = reg.event || {};
-              return (
-                <tr key={reg.ticketId || reg._id}>
-                  <td style={tdStyle}>
-                    <Link to={`/participant/events/${ev._id || ''}`}>{ev.title || '—'}</Link>
-                  </td>
-                  <td style={tdStyle}>{ev.eventType || '—'}</td>
-                  <td style={tdStyle}>{getOrganizerName(ev.organizer)}</td>
-                  <td style={tdStyle}>{reg.ticketId || '—'}</td>
-                  <td style={tdStyle}>{reg.status || '—'}</td>
-                  <td style={tdStyle}>{formatDate(reg.registrationDate)}</td>
-                  <td style={tdStyle}>
-                    {reg.qrCode ? (
-                      <img src={reg.qrCode} alt="QR" width={48} height={48} />
-                    ) : '—'}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="table-wrapper">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Event</th>
+                <th>Type</th>
+                <th>Organizer</th>
+                <th>Ticket ID</th>
+                <th>Status</th>
+                <th>Registered On</th>
+                <th>QR</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((reg) => {
+                const ev = reg.event || {};
+                return (
+                  <tr key={reg.ticketId || reg._id}>
+                    <td><Link to={`/participant/events/${ev._id || ''}`}>{ev.title || '—'}</Link></td>
+                    <td>{ev.eventType || '—'}</td>
+                    <td>{getOrganizerName(ev.organizer)}</td>
+                    <td><code>{reg.ticketId || '—'}</code></td>
+                    <td><span className={`badge ${reg.status === 'Registered' ? 'badge-success' : reg.status === 'Cancelled' ? 'badge-danger' : 'badge-info'}`}>{reg.status || '—'}</span></td>
+                    <td>{formatDate(reg.registrationDate)}</td>
+                    <td>
+                      {reg.qrCode ? (
+                        <img src={reg.qrCode} alt="QR" width={48} height={48} />
+                      ) : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
 }
-
-const thStyle = { textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid #ccc' };
-const tdStyle = { padding: '6px 8px', borderBottom: '1px solid #eee', verticalAlign: 'top' };
