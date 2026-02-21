@@ -71,7 +71,7 @@ const updateProfile = async (req, res) => {
 const getEventParticipants = async (req, res) => {
   try {
     const { eventId } = req.params;
-    const { search, status } = req.query;
+    const { search, status, attended, institution } = req.query;
 
     const event = await Event.findById(eventId);
     
@@ -90,18 +90,22 @@ const getEventParticipants = async (req, res) => {
       query.status = status;
     }
 
+    // Attendance filter
+    if (attended === 'true') query.attended = true;
+    else if (attended === 'false') query.attended = false;
+
     let registrations = await Registration.find(query)
       .populate({
         path: 'participant',
         select: 'email',
         populate: {
           path: 'participantProfile',
-          select: 'firstName lastName contactNumber'
+          select: 'firstName lastName contactNumber participantType'
         }
       })
       .sort({ registrationDate: -1 });
 
-    // Apply search filter
+    // Apply text search filter
     if (search) {
       const searchLower = search.toLowerCase();
       registrations = registrations.filter(reg => {
@@ -113,6 +117,14 @@ const getEventParticipants = async (req, res) => {
       });
     }
 
+    // Apply institution category filter (IIIT / Non-IIIT)
+    if (institution) {
+      registrations = registrations.filter(reg => {
+        const participantType = reg.participant?.participantProfile?.participantType;
+        return participantType === institution;
+      });
+    }
+
     const participants = registrations.map(reg => {
       const profile = reg.participant?.participantProfile;
       return {
@@ -120,8 +132,10 @@ const getEventParticipants = async (req, res) => {
         participantName: profile ? `${profile.firstName} ${profile.lastName}` : 'Unknown',
         email: reg.participant?.email || 'Unknown',
         contactNumber: profile?.contactNumber || '',
+        participantType: profile?.participantType || '',
         registrationDate: reg.registrationDate,
         ticketId: reg.ticketId,
+        qrCode: reg.qrCode || null,
         paymentStatus: reg.paymentStatus,
         paymentAmount: reg.paymentAmount,
         status: reg.status,

@@ -7,6 +7,30 @@ const jwt = require("jsonwebtoken");
 const Fuse = require("fuse.js");
 const { sendDiscordWebhook } = require('../utils/discordWebhook');
 
+/**
+ * Auto-update event statuses based on current date/time:
+ *   Published  + startDate <= now  => Ongoing
+ *   Ongoing    + endDate   <= now  => Completed
+ * Runs bulk DB updates for performance.
+ */
+async function syncEventStatuses() {
+  const now = new Date();
+  try {
+    await Promise.all([
+      Event.updateMany(
+        { status: 'Published', startDate: { $lte: now } },
+        { $set: { status: 'Ongoing' } }
+      ),
+      Event.updateMany(
+        { status: 'Ongoing', endDate: { $lte: now } },
+        { $set: { status: 'Completed' } }
+      ),
+    ]);
+  } catch (err) {
+    console.error('Auto-status sync failed:', err.message);
+  }
+}
+
 // Create a new event (Organizer only)
 const createEvent = async (req, res) => {
   try {
@@ -57,6 +81,9 @@ const createEvent = async (req, res) => {
 // Get all events with filters
 const getAllEvents = async (req, res) => {
   try {
+    // Auto-sync event statuses before fetching
+    await syncEventStatuses();
+
     const { search, eventType, eligibility, startDate, endDate, organizerId, status, limit = 50, tags, organizer, trending } = req.query;
 
     const query = { status: { $in: ['Published', 'Ongoing'] } }; // Default: show only published/ongoing events
@@ -396,6 +423,9 @@ const deleteEvent = async (req, res) => {
 // Get events for a specific organizer (their dashboard)
 const getOrganizerEvents = async (req, res) => {
   try {
+    // Auto-sync event statuses before fetching
+    await syncEventStatuses();
+
     const organizerId = req.user.sub;
 
     const events = await Event.find({ organizer: organizerId })

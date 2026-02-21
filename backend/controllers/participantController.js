@@ -275,22 +275,35 @@ const registerForEvent = async (req, res) => {
       const startDate = new Date(event.startDate).toLocaleString();
       const endDate = new Date(event.endDate).toLocaleString();
 
+      const qrImgTag = registration.qrCode
+        ? `<div style="margin:16px 0;text-align:center;">
+            <p style="font-weight:600;margin-bottom:8px;">Your Entry QR Code</p>
+            <img src="${registration.qrCode}" alt="QR Code" width="180" height="180" style="border:1px solid #ddd;border-radius:8px;"/>
+            <p style="font-size:12px;color:#666;margin-top:4px;">Present this at the venue for entry</p>
+          </div>`
+        : '';
+
       await transporter.sendMail({
         to: participantUser.email,
         subject: `Registration Confirmed: ${event.title}`,
-        text: [
-          `Hello,`,
-          ``,
-          `Your registration for the following event has been confirmed.`,
-          ``,
-          `Event: ${event.title}`,
-          `Ticket ID: ${registration.ticketId}`,
-          `Start Date: ${startDate}`,
-          `End Date: ${endDate}`,
-          `Organizer: ${organizerName}`,
-          ``,
-          `Thank you for registering!`
-        ].join('\n')
+        html: `
+          <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #e0e0e0;border-radius:10px;overflow:hidden;">
+            <div style="background:#4f46e5;padding:20px 24px;">
+              <h1 style="color:#fff;margin:0;font-size:20px;">Registration Confirmed ✓</h1>
+            </div>
+            <div style="padding:24px;">
+              <p style="margin-top:0;">Hello,</p>
+              <p>Your registration for <strong>${event.title}</strong> has been confirmed.</p>
+              <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+                <tr><td style="padding:6px 0;color:#555;width:40%;">Ticket ID</td><td style="padding:6px 0;font-weight:600;">${registration.ticketId}</td></tr>
+                <tr><td style="padding:6px 0;color:#555;">Start Date</td><td style="padding:6px 0;">${startDate}</td></tr>
+                <tr><td style="padding:6px 0;color:#555;">End Date</td><td style="padding:6px 0;">${endDate}</td></tr>
+                <tr><td style="padding:6px 0;color:#555;">Organizer</td><td style="padding:6px 0;">${organizerName}</td></tr>
+              </table>
+              ${qrImgTag}
+              <p style="color:#555;font-size:13px;margin-bottom:0;">Thank you for registering. We look forward to seeing you!</p>
+            </div>
+          </div>`
       });
     } catch (emailError) {
       console.error('Failed to send registration confirmation email:', emailError.message);
