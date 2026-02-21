@@ -49,7 +49,7 @@ function initState() {
   const onboardingComplete = payload.role !== 'participant' ? true : stored !== 'false';
 
   return {
-    user: { id: payload.id, role: payload.role, onboardingComplete },
+    user: { id: payload.sub, role: payload.role, onboardingComplete },
     token,
     isAuthenticated: true,
   };
@@ -81,7 +81,7 @@ export function AuthProvider({ children }) {
       }
       localStorage.setItem('onboardingComplete', onboardingComplete ? 'true' : 'false');
       setAuthState({
-        user: { id: payload.id, role: payload.role, onboardingComplete },
+        user: { id: payload.sub, role: payload.role, onboardingComplete },
         token,
         isAuthenticated: true,
       });
@@ -90,7 +90,7 @@ export function AuthProvider({ children }) {
 
     localStorage.removeItem('onboardingComplete');
     setAuthState({
-      user: { id: payload.id, role: payload.role, onboardingComplete: true },
+      user: { id: payload.sub, role: payload.role, onboardingComplete: true },
       token,
       isAuthenticated: true,
     });

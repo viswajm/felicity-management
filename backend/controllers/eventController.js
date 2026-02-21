@@ -4,6 +4,7 @@ const User = require("../models/User");
 const ParticipantProfile = require("../models/Participant");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
+const Fuse = require("fuse.js");
 const { sendDiscordWebhook } = require('../utils/discordWebhook');
 
 // Create a new event (Organizer only)
@@ -68,11 +69,12 @@ const getAllEvents = async (req, res) => {
       }
     }
 
-    // Search by title or description
+    // Search by title or description (regex pre-filter for fast DB narrowing)
     if (search) {
       query.$or = [
         { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
+        { description: { $regex: search, $options: 'i' } },
+        { tags: { $regex: search, $options: 'i' } }
       ];
     }
 
@@ -114,6 +116,18 @@ const getAllEvents = async (req, res) => {
       })
       .sort({ createdAt: -1 })
       .limit(parseInt(limit));
+
+    // Fuse.js fuzzy re-ranking when a search term is provided
+    if (search) {
+      const fuse = new Fuse(events, {
+        keys: ['title', 'description', 'tags'],
+        threshold: 0.4,
+        ignoreLocation: true,
+        includeScore: true,
+      });
+      const results = fuse.search(search);
+      events = results.map(r => r.item);
+    }
 
     // Trending sort: order by total registration count descending
     if (trending === 'true') {
@@ -277,6 +291,16 @@ const updateEvent = async (req, res) => {
       const registrationCount = await Registration.countDocuments({ event: id });
       if (registrationCount > 0) {
         return res.status(400).json({ message: "Form cannot be modified after registrations begin." });
+      }
+    }
+
+    // Block eligibility and date changes if any registration exists
+    const lockedAfterRegistration = ['eligibility', 'startDate', 'endDate'];
+    const attemptingLockedChange = lockedAfterRegistration.some(f => updates[f] !== undefined);
+    if (attemptingLockedChange) {
+      const registrationCount = await Registration.countDocuments({ event: id });
+      if (registrationCount > 0) {
+        return res.status(400).json({ message: "Eligibility and event dates cannot be changed after registrations begin." });
       }
     }
 

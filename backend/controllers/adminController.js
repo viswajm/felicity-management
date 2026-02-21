@@ -160,6 +160,14 @@ const deleteOrganizer = async (req, res) => {
       return res.status(404).json({ message: "Organizer not found" });
     }
 
+    // Cascade: delete all events by this organizer and their registrations
+    const organizerEvents = await Event.find({ organizer: id }).select('_id');
+    const eventIds = organizerEvents.map(e => e._id);
+    if (eventIds.length > 0) {
+      await Registration.deleteMany({ event: { $in: eventIds } });
+      await Event.deleteMany({ organizer: id });
+    }
+
     // Delete organizer profile
     if (organizer.organizerProfile) {
       await OrganizerProfile.findByIdAndDelete(organizer.organizerProfile);

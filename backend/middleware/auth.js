@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
+const User = require("../models/User");
 
-const verifyToken = (req, res, next) => {
+const verifyToken = async (req, res, next) => {
   try {
     const header = req.headers.authorization || "";
     const [type, token] = header.split(" ");
@@ -15,6 +16,15 @@ const verifyToken = (req, res, next) => {
     }
 
     const payload = jwt.verify(token, secret);
+
+    // Enforce organizer disable: reject token if organizer account is not approved
+    if (payload.role === 'organizer') {
+      const user = await User.findById(payload.sub).populate('organizerProfile');
+      if (!user || !user.organizerProfile || user.organizerProfile.isApproved === false) {
+        return res.status(403).json({ message: "Account disabled" });
+      }
+    }
+
     req.user = payload;
     return next();
   } catch (error) {

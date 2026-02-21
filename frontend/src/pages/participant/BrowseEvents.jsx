@@ -112,9 +112,10 @@ export default function BrowseEvents() {
         </label>
         <select className="select" value={eligibility} onChange={(e) => setEligibility(e.target.value)}>
           <option value="">All Eligibility</option>
+          <option value="Open to all">Open to all</option>
           <option value="IIIT students only">IIIT students only</option>
           <option value="Non-IIIT students only">Non-IIIT students only</option>
-          <option value="Open to all">Open to all</option>
+          
         </select>
         <label className="checkbox-label">
           From: <input className="input" type="date" value={startDateFrom} onChange={(e) => setStartDateFrom(e.target.value)} style={{ width: 'auto' }} />

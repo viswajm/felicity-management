@@ -87,9 +87,9 @@ export default function CreateEvent() {
           <div className="form-group">
             <label className="form-label">Eligibility</label>
             <select className="select" name="eligibility" value={form.eligibility} onChange={handleChange}>
+              <option value="Open to all">Open to all</option>
               <option value="IIIT students only">IIIT students only</option>
               <option value="Non-IIIT students only">Non-IIIT students only</option>
-              <option value="Open to all">Open to all</option>
             </select>
           </div>
         </div>
