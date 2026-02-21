@@ -10,6 +10,13 @@ function formatDate(d) {
     return new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+function downloadQR(qrDataUrl, ticketId) {
+    const a = document.createElement('a');
+    a.href = qrDataUrl;
+    a.download = `qr_${ticketId}.png`;
+    a.click();
+}
+
 export default function OrganizerEventDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -22,6 +29,8 @@ export default function OrganizerEventDetail() {
 
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
+    const [attendedFilter, setAttendedFilter] = useState('');
+    const [institutionFilter, setInstitutionFilter] = useState('');
 
     useEffect(() => {
         Promise.all([
@@ -43,10 +52,12 @@ export default function OrganizerEventDetail() {
         const params = {};
         if (search) params.search = search;
         if (statusFilter) params.status = statusFilter;
+        if (attendedFilter !== '') params.attended = attendedFilter;
+        if (institutionFilter) params.institution = institutionFilter;
         api.get(`/organizers/events/${id}/participants`, { params })
             .then((res) => setParticipants(res.data.participants || []))
             .catch(() => { });
-    }, [search, statusFilter, event, id]);
+    }, [search, statusFilter, attendedFilter, institutionFilter, event, id]);
 
     function handleExportCSV() {
         const token = localStorage.getItem('token');
@@ -104,6 +115,16 @@ export default function OrganizerEventDetail() {
                     <option value="Cancelled">Cancelled</option>
                     <option value="Rejected">Rejected</option>
                 </select>
+                <select className="select" value={attendedFilter} onChange={(e) => setAttendedFilter(e.target.value)}>
+                    <option value="">All Attendance</option>
+                    <option value="true">Attended</option>
+                    <option value="false">Not Attended</option>
+                </select>
+                <select className="select" value={institutionFilter} onChange={(e) => setInstitutionFilter(e.target.value)}>
+                    <option value="">All Institutions</option>
+                    <option value="IIIT">IIIT</option>
+                    <option value="Non-IIIT">Non-IIIT</option>
+                </select>
                 <button type="button" className="btn btn-outline" onClick={handleExportCSV}>Export CSV</button>
             </div>
 
@@ -116,11 +137,13 @@ export default function OrganizerEventDetail() {
                             <tr>
                                 <th>Name</th>
                                 <th>Email</th>
+                                <th>Type</th>
                                 <th>Reg Date</th>
                                 <th>Ticket ID</th>
                                 <th>Payment</th>
                                 <th>Status</th>
                                 <th>Attended</th>
+                                <th>QR Code</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -128,11 +151,33 @@ export default function OrganizerEventDetail() {
                                 <tr key={p.id}>
                                     <td>{p.participantName}</td>
                                     <td>{p.email}</td>
+                                    <td>
+                                        {p.participantType ? (
+                                            <span className={`badge ${p.participantType === 'IIIT' ? 'badge-info' : 'badge-warning'}`}>
+                                                {p.participantType}
+                                            </span>
+                                        ) : '—'}
+                                    </td>
                                     <td>{formatDate(p.registrationDate)}</td>
                                     <td><code>{p.ticketId}</code></td>
                                     <td><span className={`badge ${p.paymentStatus === 'Paid' ? 'badge-success' : 'badge-warning'}`}>{p.paymentStatus}</span></td>
                                     <td><span className={`badge ${p.status === 'Registered' ? 'badge-success' : p.status === 'Cancelled' ? 'badge-danger' : 'badge-info'}`}>{p.status}</span></td>
                                     <td>{p.attended ? <span className="text-success">✓ Yes</span> : 'No'}</td>
+                                    <td>
+                                        {p.qrCode ? (
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                <img src={p.qrCode} alt="QR" width={40} height={40} style={{ borderRadius: 4 }} />
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm btn-outline"
+                                                    onClick={() => downloadQR(p.qrCode, p.ticketId)}
+                                                    title="Download QR"
+                                                >
+                                                    ↓
+                                                </button>
+                                            </div>
+                                        ) : '—'}
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>

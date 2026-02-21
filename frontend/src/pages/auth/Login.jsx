@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
@@ -7,21 +7,36 @@ function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const errorTimerRef = useRef(null);
 
   const { login } = useAuth();
   const navigate = useNavigate();
 
+  useEffect(() => () => {
+    if (errorTimerRef.current) {
+      clearTimeout(errorTimerRef.current);
+    }
+  }, []);
+
   async function handleSubmit(e) {
     e.preventDefault();
+    if (errorTimerRef.current) {
+      clearTimeout(errorTimerRef.current);
+    }
     setError('');
 
     try {
       const response = await api.post('/auth/login', { email, password });
-      const { token } = response.data;
-      const route = await login(token);
+      const { token, user: userData } = response.data;
+      const route = await login(token, userData);
       navigate(route);
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Please try again.');
+      if (err.response?.status === 401) {
+        setError('Wrong password');
+        errorTimerRef.current = setTimeout(() => setError(''), 3000);
+      } else {
+        setError(err.response?.data?.message || 'Login failed. Please try again.');
+      }
     }
   }
 

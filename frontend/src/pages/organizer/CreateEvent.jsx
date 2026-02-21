@@ -43,6 +43,34 @@ export default function CreateEvent() {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
+
+    // Frontend date validation
+    const now = new Date();
+    const deadline = new Date(form.registrationDeadline);
+    const start = new Date(form.startDate);
+    const end = new Date(form.endDate);
+
+    if (deadline <= now) {
+      setError('Registration deadline must be in the future.');
+      setSubmitting(false);
+      return;
+    }
+    if (start <= now) {
+      setError('Start date must be in the future.');
+      setSubmitting(false);
+      return;
+    }
+    if (end <= start) {
+      setError('End date must be after start date.');
+      setSubmitting(false);
+      return;
+    }
+    if (deadline >= start) {
+      setError('Registration deadline must be before the event start date.');
+      setSubmitting(false);
+      return;
+    }
+
     try {
       const customFormSchema = customFormFields.map((f, i) => ({
         label: f.label, fieldType: f.fieldType, required: f.required,

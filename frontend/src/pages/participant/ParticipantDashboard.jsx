@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import api from '../../api/axios';
+import { useAuth } from '../../context/AuthContext';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
@@ -26,6 +27,7 @@ const TABS = [
 ];
 
 export default function ParticipantDashboard() {
+  const { user } = useAuth();
   const [dashboard, setDashboard] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -45,7 +47,9 @@ export default function ParticipantDashboard() {
 
   return (
     <div>
-      <h1 className="page-title">My Dashboard</h1>
+      <h1 className="page-title">
+        {user?.displayName ? `Welcome back, ${user.displayName}!` : 'My Dashboard'}
+      </h1>
 
       <div className="tabs">
         {TABS.map((t) => (

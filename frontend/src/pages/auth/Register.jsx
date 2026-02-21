@@ -2,12 +2,18 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router';
 import api from '../../api/axios';
 
+const IIIT_DOMAINS = ['@iiit.ac.in', '@students.iiit.ac.in', '@research.iiit.ac.in'];
+
+function isIIITEmail(email) {
+  const lower = (email || '').toLowerCase().trim();
+  return IIIT_DOMAINS.some((domain) => lower.endsWith(domain));
+}
+
 const INITIAL_FORM = {
   firstName: '',
   lastName: '',
   email: '',
   password: '',
-  participantType: 'IIIT',
   collegeName: '',
   contactNumber: '',
 };
@@ -17,14 +23,43 @@ function Register() {
   const [error, setError] = useState('');
   const navigate = useNavigate();
 
+  // Derived from email domain
+  const iiit = isIIITEmail(formData.email);
+  const participantType = iiit ? 'IIIT' : 'Non-IIIT';
+
   function handleChange(e) {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => {
+      const next = { ...prev, [name]: value };
+      // Auto-set collegeName when email domain matches IIIT
+      if (name === 'email') {
+        if (isIIITEmail(value)) {
+          next.collegeName = 'IIIT Hyderabad';
+        } else if (prev.collegeName === 'IIIT Hyderabad') {
+          // Clear auto-filled value when switching away from IIIT email
+          next.collegeName = '';
+        }
+      }
+      return next;
+    });
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+
+    // Frontend domain validation: ensure email domain matches selected type
+    const emailLower = formData.email.toLowerCase().trim();
+    const hasIIITDomain = IIIT_DOMAINS.some((d) => emailLower.endsWith(d));
+
+    if (!hasIIITDomain && !formData.collegeName.trim()) {
+      setError('College/Organization name is required for Non-IIIT participants.');
+      return;
+    }
+    if (hasIIITDomain && formData.collegeName !== 'IIIT Hyderabad') {
+      setError('IIIT participants must use their IIIT email. College will be set to IIIT Hyderabad.');
+      return;
+    }
 
     try {
       await api.post('/auth/register', { ...formData, role: 'participant' });
@@ -59,7 +94,12 @@ function Register() {
           <div className="form-group">
             <label className="form-label" htmlFor="email">Email</label>
             <input id="email" name="email" className="input" type="email"
-              value={formData.email} onChange={handleChange} placeholder="you@example.com" required />
+              value={formData.email} onChange={handleChange} placeholder="you@iiit.ac.in or you@example.com" required />
+            {formData.email && (
+              <p className="text-secondary" style={{ fontSize: '0.8rem', marginTop: '0.25rem' }}>
+                Detected type: <strong>{participantType}</strong>
+              </p>
+            )}
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="password">Password</label>
@@ -67,17 +107,14 @@ function Register() {
               value={formData.password} onChange={handleChange} placeholder="••••••••" required />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="participantType">Participant Type</label>
-            <select id="participantType" name="participantType" className="select"
-              value={formData.participantType} onChange={handleChange} required>
-              <option value="IIIT">IIIT</option>
-              <option value="Non-IIIT">Non-IIIT</option>
-            </select>
-          </div>
-          <div className="form-group">
-            <label className="form-label" htmlFor="collegeName">College Name</label>
+            <label className="form-label" htmlFor="collegeName">
+              College / Organization
+              {iiit && <span className="text-muted" style={{ fontSize: '0.8rem' }}> (auto-filled for IIIT)</span>}
+            </label>
             <input id="collegeName" name="collegeName" className="input" type="text"
-              value={formData.collegeName} onChange={handleChange} required />
+              value={formData.collegeName} onChange={handleChange}
+              disabled={iiit}
+              required />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="contactNumber">Contact Number</label>

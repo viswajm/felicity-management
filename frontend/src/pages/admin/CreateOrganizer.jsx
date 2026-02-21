@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import api from '../../api/axios';
 
+const CATEGORY_OPTIONS = ['Cultural', 'Technical', 'Sports', 'Management', 'Fest', 'Other'];
+
 const INITIAL_FORM = {
   organizationName: '', category: '', description: '', contactEmail: '',
 };
@@ -54,7 +56,12 @@ export default function CreateOrganizer() {
         </div>
         <div className="form-group">
           <label className="form-label">Category <span className="form-required">*</span></label>
-          <input className="input" name="category" value={form.category} onChange={handleChange} required />
+          <select className="select" name="category" value={form.category} onChange={handleChange} required>
+            <option value="">Select category…</option>
+            {CATEGORY_OPTIONS.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
         </div>
         <div className="form-group">
           <label className="form-label">Contact Email <span className="form-required">*</span></label>

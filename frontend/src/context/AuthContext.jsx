@@ -41,15 +41,17 @@ function initState() {
   if (!payload) {
     localStorage.removeItem('token');
     localStorage.removeItem('onboardingComplete');
+    localStorage.removeItem('displayName');
     return LOGGED_OUT;
   }
 
   // Restore onboardingComplete from localStorage; non-participants are always considered complete.
   const stored = localStorage.getItem('onboardingComplete');
   const onboardingComplete = payload.role !== 'participant' ? true : stored !== 'false';
+  const displayName = localStorage.getItem('displayName') || '';
 
   return {
-    user: { id: payload.sub, role: payload.role, onboardingComplete },
+    user: { id: payload.sub, role: payload.role, onboardingComplete, displayName },
     token,
     isAuthenticated: true,
   };
@@ -62,12 +64,26 @@ export function AuthProvider({ children }) {
    * Persist the token, decode the payload, and update context state.
    * Rejects the token if it is malformed or already expired.
    * Returns the redirect path based on role and onboarding status.
+   * @param {string} token - JWT token
+   * @param {object} [userData] - Optional user data from login API response (contains firstName, lastName, etc.)
    */
-  async function login(token) {
+  async function login(token, userData) {
     const payload = getValidPayload(token);
     if (!payload) return '/';
 
     localStorage.setItem('token', token);
+
+    // Compute displayName from userData or API
+    let displayName = '';
+    if (userData) {
+      if (userData.firstName) {
+        displayName = userData.lastName ? `${userData.firstName} ${userData.lastName}` : userData.firstName;
+      } else if (userData.organizerName) {
+        displayName = userData.organizerName;
+      } else if (payload.role === 'admin') {
+        displayName = 'Admin';
+      }
+    }
 
     if (payload.role === 'participant') {
       let onboardingComplete = true;
@@ -76,12 +92,17 @@ export function AuthProvider({ children }) {
           headers: { Authorization: `Bearer ${token}` },
         });
         onboardingComplete = res.data?.user?.onboardingComplete !== false;
+        if (!displayName && res.data?.user) {
+          const u = res.data.user;
+          displayName = u.lastName ? `${u.firstName} ${u.lastName}` : (u.firstName || '');
+        }
       } catch {
         // fall through — treat as complete to avoid blocking returning users
       }
       localStorage.setItem('onboardingComplete', onboardingComplete ? 'true' : 'false');
+      localStorage.setItem('displayName', displayName);
       setAuthState({
-        user: { id: payload.sub, role: payload.role, onboardingComplete },
+        user: { id: payload.sub, role: payload.role, onboardingComplete, displayName },
         token,
         isAuthenticated: true,
       });
@@ -89,8 +110,9 @@ export function AuthProvider({ children }) {
     }
 
     localStorage.removeItem('onboardingComplete');
+    localStorage.setItem('displayName', displayName);
     setAuthState({
-      user: { id: payload.sub, role: payload.role, onboardingComplete: true },
+      user: { id: payload.sub, role: payload.role, onboardingComplete: true, displayName },
       token,
       isAuthenticated: true,
     });
@@ -105,6 +127,7 @@ export function AuthProvider({ children }) {
   function logout() {
     localStorage.removeItem('token');
     localStorage.removeItem('onboardingComplete');
+    localStorage.removeItem('displayName');
     setAuthState(LOGGED_OUT);
   }
 

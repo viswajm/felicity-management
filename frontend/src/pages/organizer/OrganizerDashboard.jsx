@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import api from '../../api/axios';
+import { useAuth } from '../../context/AuthContext';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
@@ -11,6 +12,7 @@ function formatDate(d) {
 }
 
 export default function OrganizerDashboard() {
+  const { user } = useAuth();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -45,7 +47,9 @@ export default function OrganizerDashboard() {
   return (
     <div>
       <div className="flex items-center" style={{ justifyContent: 'space-between', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-        <h2 className="page-title" style={{ marginBottom: 0 }}>My Events</h2>
+        <h2 className="page-title" style={{ marginBottom: 0 }}>
+            {user?.displayName ? `Welcome back, ${user.displayName}!` : 'My Events'}
+          </h2>
         <Link to="/organizer/create" className="btn btn-primary">+ Create Event</Link>
       </div>
 

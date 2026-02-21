@@ -11,6 +11,17 @@ function toDatetimeLocal(iso) {
   return iso.slice(0, 16);
 }
 
+function newField() { return { label: '', fieldType: 'text', required: false, options: '' }; }
+
+function fieldToEditState(field) {
+  return {
+    label: field.label || '',
+    fieldType: field.fieldType || 'text',
+    required: field.required || false,
+    options: (field.options || []).join(', '),
+  };
+}
+
 export default function EditEvent() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -19,6 +30,7 @@ export default function EditEvent() {
     title: '', description: '', eventType: 'Normal', eligibility: 'Open to all',
     registrationDeadline: '', startDate: '', endDate: '', registrationLimit: '', registrationFee: '',
   });
+  const [customFormFields, setCustomFormFields] = useState([]);
   const [status, setStatus] = useState('');
   const [registrationCount, setRegistrationCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -34,10 +46,15 @@ export default function EditEvent() {
         setRegistrationCount(res.data.registrationCount ?? 0);
         setForm({
           title: e.title || '', description: e.description || '', eventType: e.eventType || 'Normal',
-          eligibility: e.eligibility || 'Both', registrationDeadline: toDatetimeLocal(e.registrationDeadline),
+          eligibility: e.eligibility || 'Open to all', registrationDeadline: toDatetimeLocal(e.registrationDeadline),
           startDate: toDatetimeLocal(e.startDate), endDate: toDatetimeLocal(e.endDate),
           registrationLimit: e.registrationLimit ?? '', registrationFee: e.registrationFee ?? '',
         });
+        // Load custom form fields
+        if (e.customFormSchema && e.customFormSchema.length > 0) {
+          const sorted = [...e.customFormSchema].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+          setCustomFormFields(sorted.map(fieldToEditState));
+        }
       })
       .catch((err) => setError(err.response?.data?.message || 'Failed to load event.'))
       .finally(() => setLoading(false));
@@ -54,14 +71,48 @@ export default function EditEvent() {
     setForm((prev) => ({ ...prev, [name]: value }));
   }
 
+  // Custom form field management
+  function addField() { setCustomFormFields((prev) => [...prev, newField()]); }
+  function updateField(index, key, value) {
+    setCustomFormFields((prev) => prev.map((f, i) => (i === index ? { ...f, [key]: value } : f)));
+  }
+  function removeField(index) { setCustomFormFields((prev) => prev.filter((_, i) => i !== index)); }
+  function moveUp(index) {
+    if (index === 0) return;
+    setCustomFormFields((prev) => {
+      const next = [...prev]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next;
+    });
+  }
+  function moveDown(index) {
+    setCustomFormFields((prev) => {
+      if (index === prev.length - 1) return prev;
+      const next = [...prev]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next;
+    });
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setFormError(null);
     setSubmitting(true);
     try {
-      await api.put(`/events/${id}`, {
-        ...form, registrationLimit: Number(form.registrationLimit), registrationFee: Number(form.registrationFee),
-      });
+      const payload = {
+        ...form,
+        registrationLimit: Number(form.registrationLimit),
+        registrationFee: Number(form.registrationFee),
+      };
+
+      // Include custom form schema if it's a Normal event in Draft status
+      if (form.eventType === 'Normal' && status === 'Draft') {
+        payload.customFormSchema = customFormFields.map((f, i) => ({
+          label: f.label,
+          fieldType: f.fieldType,
+          required: f.required,
+          options: f.fieldType === 'dropdown' ? f.options.split(',').map((o) => o.trim()).filter(Boolean) : [],
+          order: i,
+        }));
+      }
+
+      await api.put(`/events/${id}`, payload);
       navigate('/organizer');
     } catch (err) {
       setFormError(err.response?.data?.message || 'Failed to update event.');
@@ -74,6 +125,7 @@ export default function EditEvent() {
   if (error) return <ErrorBanner message={error} />;
 
   const fullyLocked = status === 'Ongoing' || status === 'Completed';
+  const formFieldsLocked = registrationCount > 0 || status !== 'Draft';
 
   return (
     <div className="page-container-narrow" style={{ padding: 0 }}>
@@ -98,7 +150,7 @@ export default function EditEvent() {
         </div>
       )}
 
-      {registrationCount > 0 && (
+      {registrationCount > 0 && status === 'Draft' && (
         <div className="alert alert-warning">
           {registrationCount} registration(s) exist. The custom registration form cannot be modified.
         </div>
@@ -162,6 +214,77 @@ export default function EditEvent() {
               onChange={handleChange} disabled={isDisabled('registrationFee')} min="0" required />
           </div>
         </div>
+
+        {/* Custom Form Fields — only for Normal events in Draft status */}
+        {form.eventType === 'Normal' && status === 'Draft' && (
+          <fieldset className="mt-2">
+            <legend>Custom Registration Form</legend>
+            {formFieldsLocked && (
+              <p className="text-muted" style={{ fontSize: '0.85rem', marginBottom: '0.5rem' }}>
+                Form fields are locked because registrations exist.
+              </p>
+            )}
+            {customFormFields.map((field, index) => (
+              <div key={index} className="card mb-2" style={{ padding: '1rem', opacity: formFieldsLocked ? 0.6 : 1 }}>
+                <div className="form-group">
+                  <label className="form-label">Field Label</label>
+                  <input className="input" value={field.label}
+                    onChange={(e) => updateField(index, 'label', e.target.value)}
+                    placeholder="Field label" disabled={formFieldsLocked} />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.5rem', alignItems: 'end' }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">Type</label>
+                    <select className="select" value={field.fieldType}
+                      onChange={(e) => updateField(index, 'fieldType', e.target.value)} disabled={formFieldsLocked}>
+                      <option value="text">text</option>
+                      <option value="dropdown">dropdown</option>
+                      <option value="checkbox">checkbox</option>
+                      <option value="file">file</option>
+                    </select>
+                  </div>
+                  <label className="checkbox-label" style={{ paddingBottom: '0.5rem' }}>
+                    <input type="checkbox" checked={field.required}
+                      onChange={(e) => updateField(index, 'required', e.target.checked)} disabled={formFieldsLocked} /> Required
+                  </label>
+                </div>
+                {field.fieldType === 'dropdown' && (
+                  <div className="form-group mt-1">
+                    <label className="form-label">Options (comma-separated)</label>
+                    <input className="input" value={field.options}
+                      onChange={(e) => updateField(index, 'options', e.target.value)}
+                      placeholder="e.g. Small, Medium, Large" disabled={formFieldsLocked} />
+                  </div>
+                )}
+                {!formFieldsLocked && (
+                  <div className="btn-group mt-1">
+                    <button type="button" className="btn btn-sm btn-outline" onClick={() => moveUp(index)} disabled={index === 0}>↑</button>
+                    <button type="button" className="btn btn-sm btn-outline" onClick={() => moveDown(index)} disabled={index === customFormFields.length - 1}>↓</button>
+                    <button type="button" className="btn btn-sm btn-danger" onClick={() => removeField(index)}>Remove</button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {!formFieldsLocked && (
+              <button type="button" className="btn btn-outline" onClick={addField}>+ Add Field</button>
+            )}
+          </fieldset>
+        )}
+
+        {/* Read-only display of form fields for Published events */}
+        {form.eventType === 'Normal' && status === 'Published' && customFormFields.length > 0 && (
+          <fieldset className="mt-2">
+            <legend>Custom Registration Form <span className="text-muted">(read-only after publish)</span></legend>
+            {customFormFields.map((field, index) => (
+              <div key={index} className="card mb-2" style={{ padding: '1rem', opacity: 0.7 }}>
+                <p><strong>{field.label}</strong> ({field.fieldType}){field.required ? ' *' : ''}</p>
+                {field.fieldType === 'dropdown' && field.options && (
+                  <p className="text-muted" style={{ fontSize: '0.85rem' }}>Options: {field.options}</p>
+                )}
+              </div>
+            ))}
+          </fieldset>
+        )}
 
         <div className="mt-2">
           <button type="submit" className="btn btn-primary" disabled={submitting || fullyLocked}>

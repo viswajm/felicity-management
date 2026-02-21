@@ -23,7 +23,13 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const requestUrl = error.config?.url || '';
+    const shouldIgnore401 = [
+      '/auth/login',
+      '/participants/change-password',
+    ].some((path) => requestUrl.includes(path));
+
+    if (error.response?.status === 401 && !shouldIgnore401) {
       localStorage.removeItem('token');
       window.location.href = '/login';
     }

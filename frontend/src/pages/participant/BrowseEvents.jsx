@@ -146,7 +146,6 @@ export default function BrowseEvents() {
                 <th>Organizer</th>
                 <th>Start Date</th>
                 <th>Tags</th>
-                <th>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -157,7 +156,6 @@ export default function BrowseEvents() {
                   <td>{getOrganizerName(event.organizer)}</td>
                   <td>{formatDate(event.startDate)}</td>
                   <td>{(event.tags || []).join(', ') || '—'}</td>
-                  <td><span className={`badge ${event.status === 'Published' ? 'badge-success' : 'badge-info'}`}>{event.status}</span></td>
                 </tr>
               ))}
             </tbody>

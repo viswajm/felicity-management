@@ -66,6 +66,11 @@ export default function DashboardLayout() {
               {link.label}
             </NavLink>
           ))}
+          {user?.displayName && (
+            <span className="nav-user">
+              Hi, {user.displayName}
+            </span>
+          )}
           <button type="button" className="nav-logout" onClick={handleLogout}>
             Logout
           </button>

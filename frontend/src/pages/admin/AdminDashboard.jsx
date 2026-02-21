@@ -98,7 +98,6 @@ export default function AdminDashboard() {
               <tr>
                 <th>Name</th>
                 <th>Login Email</th>
-                <th>Contact Email</th>
                 <th>Category</th>
                 <th>Status</th>
                 <th>Actions</th>
@@ -112,7 +111,6 @@ export default function AdminDashboard() {
                     <tr>
                       <td><strong>{org.name}</strong></td>
                       <td>{org.email}</td>
-                      <td>{org.contactEmail}</td>
                       <td>{org.category}</td>
                       <td>
                         <span className={`badge ${org.isApproved ? 'badge-success' : 'badge-danger'}`}>
@@ -134,7 +132,7 @@ export default function AdminDashboard() {
                     </tr>
                     {fb && (
                       <tr>
-                        <td colSpan={6} style={{ padding: '0.5rem 1rem' }}>
+                        <td colSpan={5} style={{ padding: '0.5rem 1rem' }}>
                           {fb.status === 'success' ? (
                             <div className="alert alert-success" style={{ marginBottom: 0 }}>
                               <strong>{fb.message}</strong>
