@@ -16,6 +16,39 @@ function getOrganizerName(organizer) {
   return organizer.organizerProfile?.organizationName || organizer.email || '—';
 }
 
+function isBlank(value) {
+  return value === undefined || value === null || String(value).trim() === '';
+}
+
+function validateCustomFormSchema(schema, responses) {
+  for (const field of (schema || [])) {
+    const value = responses[field.label];
+    const options = (field.options || []).filter(Boolean);
+
+    if (field.fieldType === 'checkbox') {
+      if (options.length > 0) {
+        const selected = Array.isArray(value) ? value : [];
+        if (field.required && selected.length === 0) {
+          return `${field.label} is required.`;
+        }
+      } else if (field.required && !value) {
+        return `${field.label} is required.`;
+      }
+      continue;
+    }
+
+    if ((field.fieldType === 'dropdown' || field.fieldType === 'radio') && field.required && isBlank(value)) {
+      return `${field.label} is required.`;
+    }
+
+    if ((field.fieldType === 'text' || field.fieldType === 'textarea' || field.fieldType === 'number' || field.fieldType === 'file') && field.required && isBlank(value)) {
+      return `${field.label} is required.`;
+    }
+  }
+
+  return null;
+}
+
 export default function EventDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -54,6 +87,16 @@ export default function EventDetail() {
     setFormResponses((prev) => ({ ...prev, [label]: value }));
   }
 
+  function handleCheckboxOptionChange(label, option, checked) {
+    setFormResponses((prev) => {
+      const current = Array.isArray(prev[label]) ? prev[label] : [];
+      const next = checked
+        ? Array.from(new Set([...current, option]))
+        : current.filter((item) => item !== option);
+      return { ...prev, [label]: next };
+    });
+  }
+
   async function handleRegister() {
     setRegError('');
     setRegSuccess('');
@@ -61,6 +104,12 @@ export default function EventDetail() {
     try {
       const body = { eventId: id };
       if (event.eventType === 'Normal' && event.customFormSchema?.length > 0) {
+        const validationError = validateCustomFormSchema(event.customFormSchema, formResponses);
+        if (validationError) {
+          setRegError(validationError);
+          setRegistering(false);
+          return;
+        }
         body.formResponses = formResponses;
       }
       if (event.eventType === 'Merchandise') {
@@ -172,11 +221,57 @@ export default function EventDetail() {
                         </select>
                       )}
                       {field.fieldType === 'checkbox' && (
-                        <label className="checkbox-label">
-                          <input type="checkbox" checked={!!formResponses[field.label]}
-                            onChange={(e) => handleFormChange(field.label, e.target.checked)} />
-                          Yes
-                        </label>
+                        (field.options || []).length > 0 ? (
+                          <div style={{ display: 'grid', gap: '0.5rem' }}>
+                            {(field.options || []).map((opt) => (
+                              <label className="checkbox-label" key={`${field.label}-${opt}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={Array.isArray(formResponses[field.label]) && formResponses[field.label].includes(opt)}
+                                  onChange={(e) => handleCheckboxOptionChange(field.label, opt, e.target.checked)}
+                                />
+                                {opt}
+                              </label>
+                            ))}
+                          </div>
+                        ) : (
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={!!formResponses[field.label]}
+                              onChange={(e) => handleFormChange(field.label, e.target.checked)} />
+                            Yes
+                          </label>
+                        )
+                      )}
+                      {field.fieldType === 'textarea' && (
+                        <textarea className="textarea" value={formResponses[field.label] || ''}
+                          onChange={(e) => handleFormChange(field.label, e.target.value)} required={field.required} />
+                      )}
+                      {field.fieldType === 'number' && (
+                        <input className="input" type="number" value={formResponses[field.label] ?? ''}
+                          onChange={(e) => handleFormChange(field.label, e.target.value)} required={field.required} />
+                      )}
+                      {field.fieldType === 'radio' && (
+                        <div style={{ display: 'grid', gap: '0.5rem' }}>
+                          {(field.options || []).map((opt) => (
+                            <label key={`${field.label}-${opt}`} className="checkbox-label">
+                              <input
+                                type="radio"
+                                name={`radio-${field.label}`}
+                                value={opt}
+                                checked={formResponses[field.label] === opt}
+                                onChange={(e) => handleFormChange(field.label, e.target.value)}
+                              />
+                              {opt}
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                      {field.fieldType === 'file' && (
+                        <input
+                          className="input"
+                          type="file"
+                          onChange={(e) => handleFormChange(field.label, e.target.files?.[0]?.name || '')}
+                        />
                       )}
                     </div>
                   ))}

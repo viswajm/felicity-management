@@ -8,6 +8,12 @@ const initialState = {
 };
 
 function newField() { return { label: '', fieldType: 'text', required: false, options: '' }; }
+const OPTION_BASED_FIELD_TYPES = ['dropdown', 'checkbox', 'radio'];
+
+function getFieldOptions(optionsText) {
+  return (optionsText || '').split(',').map((opt) => opt.trim()).filter(Boolean);
+}
+
 
 export default function CreateEvent() {
   const [form, setForm] = useState(initialState);
@@ -74,7 +80,9 @@ export default function CreateEvent() {
     try {
       const customFormSchema = customFormFields.map((f, i) => ({
         label: f.label, fieldType: f.fieldType, required: f.required,
-        options: f.fieldType === 'dropdown' ? f.options.split(',').map((o) => o.trim()).filter(Boolean) : [],
+        options: OPTION_BASED_FIELD_TYPES.includes(f.fieldType)
+          ? f.options.split(',').map((o) => o.trim()).filter(Boolean)
+          : [],
         order: i,
       }));
       await api.post('/events', {
@@ -120,6 +128,10 @@ export default function CreateEvent() {
               <option value="Non-IIIT students only">Non-IIIT students only</option>
             </select>
           </div>
+          <div className="form-group">
+            <label className="form-label">Tags (comma-separated)</label>
+            <input className="input" name="tags" value={form.tags} onChange={(e) => setForm((prev) => ({ ...prev, tags: e.target.value }))} placeholder="Tech, Literature, Arts, Dance etc." />
+          </div>
         </div>
 
         <div className="form-group">
@@ -129,7 +141,7 @@ export default function CreateEvent() {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
           <div className="form-group">
             <label className="form-label">Start Date <span className="form-required">*</span></label>
-            <input className="input" type="datetime-local" name="startDate" value={form.startDate} onChange={handleChange} required />
+            <input className="input" type="datetime-local" name="startDate" value={form.startDate} onChange={(e) => setForm((prev) => ({ ...prev, startDate: e.target.value }))} required />
           </div>
           <div className="form-group">
             <label className="form-label">End Date <span className="form-required">*</span></label>
@@ -165,6 +177,9 @@ export default function CreateEvent() {
                       <option value="text">text</option>
                       <option value="dropdown">dropdown</option>
                       <option value="checkbox">checkbox</option>
+                      <option value="textarea">textarea</option>
+                      <option value="number">number</option>
+                      <option value="radio">radio</option>
                       <option value="file">file</option>
                     </select>
                   </div>
@@ -173,13 +188,14 @@ export default function CreateEvent() {
                       onChange={(e) => updateField(index, 'required', e.target.checked)} /> Required
                   </label>
                 </div>
-                {field.fieldType === 'dropdown' && (
+                {OPTION_BASED_FIELD_TYPES.includes(field.fieldType) && (
                   <div className="form-group mt-1">
                     <label className="form-label">Options (comma-separated)</label>
                     <input className="input" value={field.options}
                       onChange={(e) => updateField(index, 'options', e.target.value)} placeholder="e.g. Small, Medium, Large" />
                   </div>
                 )}
+
                 <div className="btn-group mt-1">
                   <button type="button" className="btn btn-sm btn-outline" onClick={() => moveUp(index)} disabled={index === 0}>↑</button>
                   <button type="button" className="btn btn-sm btn-outline" onClick={() => moveDown(index)} disabled={index === customFormFields.length - 1}>↓</button>

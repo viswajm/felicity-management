@@ -53,19 +53,21 @@ const createEvent = async (req, res) => {
     if (missingFields.length > 0) {
       return res.status(400).json({ message: `Missing required fields: ${missingFields.join(', ')}` });
     }
-
+    const parsedTags = Array.isArray(tags) && tags.length > 0
+      ? tags[0].split(',').map(t => t.trim()).filter(Boolean)
+      : [];
     const event = await Event.create({
       title,
       description,
       organizer: req.user.sub,
       eventType,
       eligibility,
-      registrationDeadline: new Date(registrationDeadline),
-      startDate: new Date(startDate),
-      endDate: new Date(endDate),
+      registrationDeadline,
+      startDate,
+      endDate,
       registrationLimit,
       registrationFee,
-      tags: tags || [],
+      tags: parsedTags,
       customFormSchema: eventType === 'Normal' ? customFormSchema : [],
       merchandiseDetails: eventType === 'Merchandise' ? merchandiseDetails : {},
       status: 'Draft'

@@ -9,6 +9,100 @@ const crypto = require("crypto");
 const transporter = require("../config/email");
 const QRCode = require("qrcode");
 
+function isBlank(value) {
+  return value === undefined || value === null || String(value).trim() === '';
+}
+
+function validateAndNormalizeFormResponses(event, formResponses) {
+  const schema = Array.isArray(event.customFormSchema) ? event.customFormSchema : [];
+  const input = formResponses && typeof formResponses === 'object' ? formResponses : {};
+  const normalized = {};
+
+  for (const field of schema) {
+    const label = field?.label;
+    if (!label) continue;
+
+    const fieldType = field.fieldType;
+    const required = !!field.required;
+    const options = Array.isArray(field.options)
+      ? field.options.map((opt) => String(opt).trim()).filter(Boolean)
+      : [];
+    const value = input[label];
+
+    if (fieldType === 'checkbox') {
+      if (options.length > 0) {
+        const selected = Array.isArray(value)
+          ? value.map((v) => String(v).trim()).filter(Boolean)
+          : [];
+        const valid = selected.filter((v) => options.includes(v));
+        if (required && valid.length === 0) {
+          throw new Error(`${label} is required.`);
+        }
+        normalized[label] = valid;
+      } else {
+        const boolValue = !!value;
+        if (required && !boolValue) {
+          throw new Error(`${label} is required.`);
+        }
+        normalized[label] = boolValue;
+      }
+      continue;
+    }
+
+    if (fieldType === 'dropdown' || fieldType === 'radio') {
+      if (isBlank(value)) {
+        if (required) {
+          throw new Error(`${label} is required.`);
+        }
+        continue;
+      }
+
+      const selected = String(value).trim();
+      if (options.length > 0 && !options.includes(selected)) {
+        throw new Error(`Invalid selection for ${label}.`);
+      }
+      normalized[label] = selected;
+      continue;
+    }
+
+    if (fieldType === 'number') {
+      if (isBlank(value)) {
+        if (required) {
+          throw new Error(`${label} is required.`);
+        }
+        continue;
+      }
+
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed)) {
+        throw new Error(`${label} must be a valid number.`);
+      }
+      normalized[label] = parsed;
+      continue;
+    }
+
+    if (fieldType === 'text' || fieldType === 'textarea' || fieldType === 'file') {
+      if (isBlank(value)) {
+        if (required) {
+          throw new Error(`${label} is required.`);
+        }
+        continue;
+      }
+      normalized[label] = String(value).trim();
+      continue;
+    }
+
+    // Unknown type fallback for forward compatibility
+    if (!isBlank(value)) {
+      normalized[label] = value;
+    } else if (required) {
+      throw new Error(`${label} is required.`);
+    }
+  }
+
+  return normalized;
+}
+
 // Get participant profile
 const getProfile = async (req, res) => {
   try {
@@ -232,6 +326,15 @@ const registerForEvent = async (req, res) => {
       }
     }
 
+    let normalizedFormResponses = {};
+    if (event.eventType === 'Normal') {
+      try {
+        normalizedFormResponses = validateAndNormalizeFormResponses(event, formResponses);
+      } catch (validationError) {
+        return res.status(400).json({ message: validationError.message || 'Invalid form responses.' });
+      }
+    }
+
     // Generate ticket ID with retry on duplicate key collision
     let registration;
     let attempts = 0;
@@ -246,7 +349,7 @@ const registerForEvent = async (req, res) => {
           event: eventId,
           ticketId,
           qrCode,
-          formResponses: formResponses || {},
+          formResponses: normalizedFormResponses,
           merchandiseVariant: merchandiseVariant || {},
           quantity: quantity || 1,
           paymentStatus: event.registrationFee > 0 ? 'Pending' : 'Completed',

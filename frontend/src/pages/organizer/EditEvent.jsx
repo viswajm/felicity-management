@@ -12,6 +12,7 @@ function toDatetimeLocal(iso) {
 }
 
 function newField() { return { label: '', fieldType: 'text', required: false, options: '' }; }
+const OPTION_BASED_FIELD_TYPES = ['dropdown', 'checkbox', 'radio'];
 
 function fieldToEditState(field) {
   return {
@@ -107,7 +108,9 @@ export default function EditEvent() {
           label: f.label,
           fieldType: f.fieldType,
           required: f.required,
-          options: f.fieldType === 'dropdown' ? f.options.split(',').map((o) => o.trim()).filter(Boolean) : [],
+          options: OPTION_BASED_FIELD_TYPES.includes(f.fieldType)
+            ? f.options.split(',').map((o) => o.trim()).filter(Boolean)
+            : [],
           order: i,
         }));
       }
@@ -240,6 +243,9 @@ export default function EditEvent() {
                       <option value="text">text</option>
                       <option value="dropdown">dropdown</option>
                       <option value="checkbox">checkbox</option>
+                      <option value="textarea">textarea</option>
+                      <option value="number">number</option>
+                      <option value="radio">radio</option>
                       <option value="file">file</option>
                     </select>
                   </div>
@@ -248,7 +254,7 @@ export default function EditEvent() {
                       onChange={(e) => updateField(index, 'required', e.target.checked)} disabled={formFieldsLocked} /> Required
                   </label>
                 </div>
-                {field.fieldType === 'dropdown' && (
+                {OPTION_BASED_FIELD_TYPES.includes(field.fieldType) && (
                   <div className="form-group mt-1">
                     <label className="form-label">Options (comma-separated)</label>
                     <input className="input" value={field.options}

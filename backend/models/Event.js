@@ -56,7 +56,7 @@ const eventSchema = new mongoose.Schema({
     default: 0
   }, // Registration Fee
   tags: [{
-    type: String
+    type: [String]
   }], // Event Tags (for categorization and search)
 
   // --- Normal Event Specifics ---
@@ -66,7 +66,7 @@ const eventSchema = new mongoose.Schema({
     label: { type: String },
     fieldType: {
       type: String,
-      enum: ['text', 'dropdown', 'checkbox', 'file']
+      enum: ['text', 'dropdown', 'checkbox', 'file','textarea', 'number', 'radio']
     },
     required: { type: Boolean, default: false },
     options: [String],
