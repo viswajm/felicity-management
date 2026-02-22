@@ -4,10 +4,11 @@ import api from '../../api/axios';
 
 const initialState = {
   title: '', description: '', eventType: 'Normal', eligibility: 'Open to all',
-  registrationDeadline: '', startDate: '', endDate: '', registrationLimit: '', registrationFee: '',
+  registrationDeadline: '', startDate: '', endDate: '', registrationLimit: '', registrationFee: '', tags: '',
 };
 
 function newField() { return { label: '', fieldType: 'text', required: false, options: '' }; }
+function newVariant() { return { size: '', color: '', stockQuantity: '' }; }
 const OPTION_BASED_FIELD_TYPES = ['dropdown', 'checkbox', 'radio'];
 
 function getFieldOptions(optionsText) {
@@ -18,6 +19,12 @@ function getFieldOptions(optionsText) {
 export default function CreateEvent() {
   const [form, setForm] = useState(initialState);
   const [customFormFields, setCustomFormFields] = useState([]);
+  const [merchandiseDetails, setMerchandiseDetails] = useState({
+    itemName: '',
+    description: '',
+    purchaseLimitPerParticipant: 1,
+    variants: [newVariant()],
+  });
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
@@ -43,6 +50,25 @@ export default function CreateEvent() {
       if (index === prev.length - 1) return prev;
       const next = [...prev];[next[index], next[index + 1]] = [next[index + 1], next[index]]; return next;
     });
+  }
+
+  function updateMerchandiseField(key, value) {
+    setMerchandiseDetails((prev) => ({ ...prev, [key]: value }));
+  }
+  function addVariant() {
+    setMerchandiseDetails((prev) => ({ ...prev, variants: [...prev.variants, newVariant()] }));
+  }
+  function updateVariant(index, key, value) {
+    setMerchandiseDetails((prev) => ({
+      ...prev,
+      variants: prev.variants.map((variant, variantIndex) => (variantIndex === index ? { ...variant, [key]: value } : variant)),
+    }));
+  }
+  function removeVariant(index) {
+    setMerchandiseDetails((prev) => ({
+      ...prev,
+      variants: prev.variants.filter((_, variantIndex) => variantIndex !== index),
+    }));
   }
 
   async function handleSubmit(e) {
@@ -85,11 +111,56 @@ export default function CreateEvent() {
           : [],
         order: i,
       }));
-      await api.post('/events', {
+
+      const payload = {
         ...form, registrationLimit: Number(form.registrationLimit),
         registrationFee: Number(form.registrationFee),
-        customFormSchema: form.eventType === 'Normal' ? customFormSchema : [],
-      });
+      };
+
+      if (form.eventType === 'Merchandise') {
+        const normalizedVariants = (merchandiseDetails.variants || []).map((variant) => ({
+          size: (variant.size || '').trim(),
+          color: (variant.color || '').trim(),
+          stockQuantity: Number(variant.stockQuantity),
+        }));
+
+        if (!(merchandiseDetails.itemName || '').trim()) {
+          setError('Merchandise item name is required.');
+          setSubmitting(false);
+          return;
+        }
+        if (normalizedVariants.length === 0) {
+          setError('At least one merchandise variant is required.');
+          setSubmitting(false);
+          return;
+        }
+        const hasInvalidVariant = normalizedVariants.some((variant) => !variant.size || !variant.color || Number.isNaN(variant.stockQuantity) || variant.stockQuantity < 0);
+        if (hasInvalidVariant) {
+          setError('Each variant must include size, color and stock quantity (>= 0).');
+          setSubmitting(false);
+          return;
+        }
+
+        const purchaseLimit = Number(merchandiseDetails.purchaseLimitPerParticipant);
+        if (Number.isNaN(purchaseLimit) || purchaseLimit < 1) {
+          setError('Purchase limit per participant must be at least 1.');
+          setSubmitting(false);
+          return;
+        }
+
+        payload.customFormSchema = [];
+        payload.merchandiseDetails = {
+          itemName: (merchandiseDetails.itemName || '').trim(),
+          description: (merchandiseDetails.description || '').trim(),
+          variants: normalizedVariants,
+          purchaseLimitPerParticipant: purchaseLimit,
+        };
+      } else {
+        payload.customFormSchema = customFormSchema;
+        payload.merchandiseDetails = {};
+      }
+
+      await api.post('/events', payload);
       navigate('/organizer');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create event.');
@@ -204,6 +275,86 @@ export default function CreateEvent() {
               </div>
             ))}
             <button type="button" className="btn btn-outline" onClick={addField}>+ Add Field</button>
+          </fieldset>
+        )}
+
+        {form.eventType === 'Merchandise' && (
+          <fieldset className="mt-2">
+            <legend>Merchandise Details</legend>
+            <div className="form-group">
+              <label className="form-label">Item Name <span className="form-required">*</span></label>
+              <input
+                className="input"
+                value={merchandiseDetails.itemName}
+                onChange={(e) => updateMerchandiseField('itemName', e.target.value)}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Item Description</label>
+              <textarea
+                className="textarea"
+                value={merchandiseDetails.description}
+                onChange={(e) => updateMerchandiseField('description', e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Purchase Limit Per Participant <span className="form-required">*</span></label>
+              <input
+                className="input"
+                type="number"
+                min="1"
+                value={merchandiseDetails.purchaseLimitPerParticipant}
+                onChange={(e) => updateMerchandiseField('purchaseLimitPerParticipant', e.target.value)}
+                required
+              />
+            </div>
+
+            {merchandiseDetails.variants.map((variant, index) => (
+              <div key={index} className="card mb-2" style={{ padding: '1rem' }}>
+                <h4 style={{ marginBottom: '0.75rem' }}>Variant {index + 1}</h4>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0 1rem' }}>
+                  <div className="form-group">
+                    <label className="form-label">Size <span className="form-required">*</span></label>
+                    <input
+                      className="input"
+                      value={variant.size}
+                      onChange={(e) => updateVariant(index, 'size', e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Color <span className="form-required">*</span></label>
+                    <input
+                      className="input"
+                      value={variant.color}
+                      onChange={(e) => updateVariant(index, 'color', e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Stock Quantity <span className="form-required">*</span></label>
+                    <input
+                      className="input"
+                      type="number"
+                      min="0"
+                      value={variant.stockQuantity}
+                      onChange={(e) => updateVariant(index, 'stockQuantity', e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() => removeVariant(index)}
+                  disabled={merchandiseDetails.variants.length === 1}
+                >
+                  Remove Variant
+                </button>
+              </div>
+            ))}
+            <button type="button" className="btn btn-outline" onClick={addVariant}>+ Add Variant</button>
           </fieldset>
         )}
 

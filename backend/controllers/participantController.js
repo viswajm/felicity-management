@@ -235,7 +235,7 @@ const getDashboard = async (req, res) => {
 // Register for an event
 const registerForEvent = async (req, res) => {
   try {
-    const { eventId, formResponses, merchandiseVariant, quantity } = req.body;
+    const { eventId, formResponses, merchandiseVariant, quantity, merchandiseDetails } = req.body;
 
     if (!eventId) {
       return res.status(400).json({ message: "Event ID is required" });
@@ -297,29 +297,80 @@ const registerForEvent = async (req, res) => {
         return res.status(400).json({ message: "Merchandise details are not configured for this event." });
       }
 
-      const requestedQty = quantity || 1;
-      if (event.merchandiseDetails.stockQuantity < requestedQty) {
-        return res.status(400).json({ message: "Insufficient stock available" });
+      const selectedVariant = merchandiseVariant || merchandiseDetails?.variant;
+      const requestedQty = Number(quantity ?? merchandiseDetails?.quantity ?? 1);
+
+      if (Number.isNaN(requestedQty) || requestedQty < 1) {
+        return res.status(400).json({ message: "Quantity must be at least 1." });
       }
 
       // Check purchase limit per user
-      if (event.merchandiseDetails.purchaseLimitPerUser && requestedQty > event.merchandiseDetails.purchaseLimitPerUser) {
-        return res.status(400).json({ message: `Maximum ${event.merchandiseDetails.purchaseLimitPerUser} items per user` });
+      const purchaseLimit = event.merchandiseDetails.purchaseLimitPerParticipant
+        || event.merchandiseDetails.purchaseLimitPerUser;
+      if (purchaseLimit && requestedQty > purchaseLimit) {
+        return res.status(400).json({ message: `Maximum ${purchaseLimit} items per user` });
       }
 
-      // Decrement stock atomically to prevent race conditions
-      const updatedEvent = await Event.findOneAndUpdate(
-        {
-          _id: eventId,
-          "merchandiseDetails.stockQuantity": { $gte: requestedQty }
-        },
-        {
-          $inc: {
-            "merchandiseDetails.stockQuantity": -requestedQty
+      let updatedEvent = null;
+      const variants = Array.isArray(event.merchandiseDetails.variants)
+        ? event.merchandiseDetails.variants
+        : [];
+
+      if (variants.length > 0) {
+        if (!selectedVariant) {
+          return res.status(400).json({ message: "Please select a merchandise variant." });
+        }
+
+        const selectedSize = typeof selectedVariant === 'object' ? selectedVariant.size : null;
+        const selectedColor = typeof selectedVariant === 'object' ? selectedVariant.color : null;
+        const selectedName = typeof selectedVariant === 'string' ? selectedVariant : selectedVariant?.name;
+
+        const variantIndex = variants.findIndex((variant) => {
+          if (selectedSize && selectedColor) {
+            return variant.size === selectedSize && variant.color === selectedColor;
           }
-        },
-        { new: true }
-      );
+          const variantName = [variant.size, variant.color].filter(Boolean).join(' - ');
+          return variantName === selectedName;
+        });
+
+        if (variantIndex === -1) {
+          return res.status(400).json({ message: "Selected merchandise variant is invalid." });
+        }
+
+        const stockPath = `merchandiseDetails.variants.${variantIndex}.stockQuantity`;
+
+        updatedEvent = await Event.findOneAndUpdate(
+          {
+            _id: eventId,
+            [stockPath]: { $gte: requestedQty }
+          },
+          {
+            $inc: {
+              [stockPath]: -requestedQty,
+              "merchandiseDetails.stockQuantity": -requestedQty
+            }
+          },
+          { new: true }
+        );
+      } else {
+        if (event.merchandiseDetails.stockQuantity < requestedQty) {
+          return res.status(400).json({ message: "Insufficient stock available" });
+        }
+
+        // Legacy stock decrement for old merchandise records
+        updatedEvent = await Event.findOneAndUpdate(
+          {
+            _id: eventId,
+            "merchandiseDetails.stockQuantity": { $gte: requestedQty }
+          },
+          {
+            $inc: {
+              "merchandiseDetails.stockQuantity": -requestedQty
+            }
+          },
+          { new: true }
+        );
+      }
 
       if (!updatedEvent) {
         return res.status(400).json({ message: "Insufficient stock available." });
@@ -344,16 +395,19 @@ const registerForEvent = async (req, res) => {
         const qrPayload = JSON.stringify({ ticketId, eventId, participantId: req.user.sub });
         const qrCode = await QRCode.toDataURL(qrPayload);
 
+        const selectedVariant = merchandiseVariant || merchandiseDetails?.variant || {};
+        const requestedQty = Number(quantity ?? merchandiseDetails?.quantity ?? 1);
+
         registration = await Registration.create({
           participant: req.user.sub,
           event: eventId,
           ticketId,
           qrCode,
           formResponses: normalizedFormResponses,
-          merchandiseVariant: merchandiseVariant || {},
-          quantity: quantity || 1,
+          merchandiseVariant: selectedVariant,
+          quantity: requestedQty,
           paymentStatus: event.registrationFee > 0 ? 'Pending' : 'Completed',
-          paymentAmount: event.registrationFee * (quantity || 1),
+          paymentAmount: event.registrationFee * requestedQty,
           status: 'Registered'
         });
         break; // Success

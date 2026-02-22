@@ -76,17 +76,32 @@ const eventSchema = new mongoose.Schema({
   // --- Merchandise Event Specifics ---
   // For Merchandise Events: T-shirts, hoodies, kits, etc. (Individual purchase only)
   merchandiseDetails: {
-    attributes: [{
-      name: String,       // Attribute name (e.g., "Size", "Color")
-      values: [String]    // Attribute values (e.g., ["S", "M", "L", "XL"])
-    }],                   // Item details (size, color, variants)
-    stockQuantity: {
-      type: Number
-    },                    // Stock quantity
-    purchaseLimitPerUser: {
+    itemName: {
+      type: String
+    },
+    description: {
+      type: String
+    },
+    variants: [{
+      size: String,
+      color: String,
+      stockQuantity: Number
+    }],
+    purchaseLimitPerParticipant: {
       type: Number,
       default: 1
-    }                     // Configurable purchase limit per participant
+    },
+    // Legacy fields retained for backward compatibility with existing flows/data
+    attributes: [{
+      name: String,
+      values: [String]
+    }],
+    stockQuantity: {
+      type: Number
+    },
+    purchaseLimitPerUser: {
+      type: Number
+    }
   }
 }, { timestamps: true });
 

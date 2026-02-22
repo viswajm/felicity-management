@@ -49,6 +49,21 @@ function validateCustomFormSchema(schema, responses) {
   return null;
 }
 
+function getVariantLabel(variant) {
+  if (typeof variant === 'string') return variant;
+  if (variant?.name) return variant.name;
+
+  const parts = [variant?.size, variant?.color].filter(Boolean);
+  return parts.length > 0 ? parts.join(' - ') : 'Variant';
+}
+
+function getVariantStock(variant) {
+  if (typeof variant === 'string') return '—';
+  if (variant?.stockQuantity != null) return variant.stockQuantity;
+  if (variant?.stock != null) return variant.stock;
+  return '—';
+}
+
 export default function EventDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -113,7 +128,17 @@ export default function EventDetail() {
         body.formResponses = formResponses;
       }
       if (event.eventType === 'Merchandise') {
-        body.merchandiseDetails = { variant: selectedVariant, quantity: Number(quantity) };
+        if (variants.length > 0 && selectedVariant === '') {
+          setRegError('Please select a merchandise variant.');
+          setRegistering(false);
+          return;
+        }
+
+        const variantObject = variants.length > 0 ? variants[Number(selectedVariant)] : null;
+        const qty = Number(quantity);
+        body.merchandiseVariant = variantObject || selectedVariant;
+        body.quantity = qty;
+        body.merchandiseDetails = { variant: variantObject || selectedVariant, quantity: qty };
       }
       await api.post('/participants/register-event', body);
       setIsRegistered(true);
@@ -172,9 +197,9 @@ export default function EventDetail() {
               <tbody>
                 {variants.map((v, i) => (
                   <tr key={i}>
-                    <td>{v.name || v}</td>
+                    <td>{getVariantLabel(v)}</td>
                     <td>₹{v.price ?? event.registrationFee ?? 0}</td>
-                    <td>{v.stock != null ? v.stock : '—'}</td>
+                    <td>{getVariantStock(v)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -286,7 +311,7 @@ export default function EventDetail() {
                     <select className="select" value={selectedVariant}
                       onChange={(e) => setSelectedVariant(e.target.value)} required>
                       <option value="">Select variant…</option>
-                      {variants.map((v, i) => <option key={i} value={v.name || v}>{v.name || v}</option>)}
+                      {variants.map((v, i) => <option key={i} value={String(i)}>{getVariantLabel(v)}</option>)}
                     </select>
                   </div>
                 )}

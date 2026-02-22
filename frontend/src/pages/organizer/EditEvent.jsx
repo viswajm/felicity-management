@@ -12,6 +12,7 @@ function toDatetimeLocal(iso) {
 }
 
 function newField() { return { label: '', fieldType: 'text', required: false, options: '' }; }
+function newVariant() { return { size: '', color: '', stockQuantity: '' }; }
 const OPTION_BASED_FIELD_TYPES = ['dropdown', 'checkbox', 'radio'];
 
 function fieldToEditState(field) {
@@ -32,6 +33,12 @@ export default function EditEvent() {
     registrationDeadline: '', startDate: '', endDate: '', registrationLimit: '', registrationFee: '',
   });
   const [customFormFields, setCustomFormFields] = useState([]);
+  const [merchandiseDetails, setMerchandiseDetails] = useState({
+    itemName: '',
+    description: '',
+    purchaseLimitPerParticipant: 1,
+    variants: [newVariant()],
+  });
   const [status, setStatus] = useState('');
   const [registrationCount, setRegistrationCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -56,6 +63,25 @@ export default function EditEvent() {
           const sorted = [...e.customFormSchema].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
           setCustomFormFields(sorted.map(fieldToEditState));
         }
+
+        const incomingMerchandise = e.merchandiseDetails || {};
+        const normalizedVariants = Array.isArray(incomingMerchandise.variants) && incomingMerchandise.variants.length > 0
+          ? incomingMerchandise.variants.map((variant) => ({
+            size: variant?.size || '',
+            color: variant?.color || '',
+            stockQuantity: variant?.stockQuantity ?? '',
+          }))
+          : [newVariant()];
+
+        setMerchandiseDetails({
+          itemName: incomingMerchandise.itemName || '',
+          description: incomingMerchandise.description || '',
+          purchaseLimitPerParticipant:
+            incomingMerchandise.purchaseLimitPerParticipant
+            ?? incomingMerchandise.purchaseLimitPerUser
+            ?? 1,
+          variants: normalizedVariants,
+        });
       })
       .catch((err) => setError(err.response?.data?.message || 'Failed to load event.'))
       .finally(() => setLoading(false));
@@ -91,6 +117,25 @@ export default function EditEvent() {
     });
   }
 
+  function updateMerchandiseField(key, value) {
+    setMerchandiseDetails((prev) => ({ ...prev, [key]: value }));
+  }
+  function addVariant() {
+    setMerchandiseDetails((prev) => ({ ...prev, variants: [...prev.variants, newVariant()] }));
+  }
+  function updateVariant(index, key, value) {
+    setMerchandiseDetails((prev) => ({
+      ...prev,
+      variants: prev.variants.map((variant, variantIndex) => (variantIndex === index ? { ...variant, [key]: value } : variant)),
+    }));
+  }
+  function removeVariant(index) {
+    setMerchandiseDetails((prev) => ({
+      ...prev,
+      variants: prev.variants.filter((_, variantIndex) => variantIndex !== index),
+    }));
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setFormError(null);
@@ -113,6 +158,48 @@ export default function EditEvent() {
             : [],
           order: i,
         }));
+        payload.merchandiseDetails = {};
+      }
+
+      if (form.eventType === 'Merchandise' && status === 'Draft') {
+        const normalizedVariants = (merchandiseDetails.variants || []).map((variant) => ({
+          size: (variant.size || '').trim(),
+          color: (variant.color || '').trim(),
+          stockQuantity: Number(variant.stockQuantity),
+        }));
+
+        if (!(merchandiseDetails.itemName || '').trim()) {
+          setFormError('Merchandise item name is required.');
+          setSubmitting(false);
+          return;
+        }
+        if (normalizedVariants.length === 0) {
+          setFormError('At least one merchandise variant is required.');
+          setSubmitting(false);
+          return;
+        }
+
+        const hasInvalidVariant = normalizedVariants.some((variant) => !variant.size || !variant.color || Number.isNaN(variant.stockQuantity) || variant.stockQuantity < 0);
+        if (hasInvalidVariant) {
+          setFormError('Each variant must include size, color and stock quantity (>= 0).');
+          setSubmitting(false);
+          return;
+        }
+
+        const purchaseLimit = Number(merchandiseDetails.purchaseLimitPerParticipant);
+        if (Number.isNaN(purchaseLimit) || purchaseLimit < 1) {
+          setFormError('Purchase limit per participant must be at least 1.');
+          setSubmitting(false);
+          return;
+        }
+
+        payload.customFormSchema = [];
+        payload.merchandiseDetails = {
+          itemName: (merchandiseDetails.itemName || '').trim(),
+          description: (merchandiseDetails.description || '').trim(),
+          variants: normalizedVariants,
+          purchaseLimitPerParticipant: purchaseLimit,
+        };
       }
 
       await api.put(`/events/${id}`, payload);
@@ -129,6 +216,7 @@ export default function EditEvent() {
 
   const fullyLocked = status === 'Ongoing' || status === 'Completed';
   const formFieldsLocked = registrationCount > 0 || status !== 'Draft';
+  const merchandiseFieldsLocked = status !== 'Draft' || fullyLocked;
 
   return (
     <div className="page-container-narrow" style={{ padding: 0 }}>
@@ -289,6 +377,98 @@ export default function EditEvent() {
                 )}
               </div>
             ))}
+          </fieldset>
+        )}
+
+        {form.eventType === 'Merchandise' && (
+          <fieldset className="mt-2">
+            <legend>Merchandise Details {status === 'Draft' ? '' : <span className="text-muted">(read-only after publish)</span>}</legend>
+
+            <div className="form-group">
+              <label className="form-label">Item Name</label>
+              <input
+                className="input"
+                value={merchandiseDetails.itemName}
+                onChange={(e) => updateMerchandiseField('itemName', e.target.value)}
+                disabled={merchandiseFieldsLocked}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Item Description</label>
+              <textarea
+                className="textarea"
+                value={merchandiseDetails.description}
+                onChange={(e) => updateMerchandiseField('description', e.target.value)}
+                disabled={merchandiseFieldsLocked}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Purchase Limit Per Participant</label>
+              <input
+                className="input"
+                type="number"
+                min="1"
+                value={merchandiseDetails.purchaseLimitPerParticipant}
+                onChange={(e) => updateMerchandiseField('purchaseLimitPerParticipant', e.target.value)}
+                disabled={merchandiseFieldsLocked}
+                required
+              />
+            </div>
+
+            {merchandiseDetails.variants.map((variant, index) => (
+              <div key={index} className="card mb-2" style={{ padding: '1rem', opacity: merchandiseFieldsLocked ? 0.7 : 1 }}>
+                <h4 style={{ marginBottom: '0.75rem' }}>Variant {index + 1}</h4>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0 1rem' }}>
+                  <div className="form-group">
+                    <label className="form-label">Size</label>
+                    <input
+                      className="input"
+                      value={variant.size}
+                      onChange={(e) => updateVariant(index, 'size', e.target.value)}
+                      disabled={merchandiseFieldsLocked}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Color</label>
+                    <input
+                      className="input"
+                      value={variant.color}
+                      onChange={(e) => updateVariant(index, 'color', e.target.value)}
+                      disabled={merchandiseFieldsLocked}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Stock Quantity</label>
+                    <input
+                      className="input"
+                      type="number"
+                      min="0"
+                      value={variant.stockQuantity}
+                      onChange={(e) => updateVariant(index, 'stockQuantity', e.target.value)}
+                      disabled={merchandiseFieldsLocked}
+                      required
+                    />
+                  </div>
+                </div>
+                {!merchandiseFieldsLocked && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    onClick={() => removeVariant(index)}
+                    disabled={merchandiseDetails.variants.length === 1}
+                  >
+                    Remove Variant
+                  </button>
+                )}
+              </div>
+            ))}
+
+            {!merchandiseFieldsLocked && (
+              <button type="button" className="btn btn-outline" onClick={addVariant}>+ Add Variant</button>
+            )}
           </fieldset>
         )}
 

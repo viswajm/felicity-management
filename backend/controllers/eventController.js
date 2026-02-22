@@ -31,6 +31,57 @@ async function syncEventStatuses() {
   }
 }
 
+function normalizeMerchandiseDetails(rawDetails = {}) {
+  const normalizedVariants = Array.isArray(rawDetails.variants)
+    ? rawDetails.variants.map((variant) => ({
+      size: (variant?.size || '').trim(),
+      color: (variant?.color || '').trim(),
+      stockQuantity: Number(variant?.stockQuantity ?? 0)
+    }))
+    : [];
+
+  const purchaseLimit = Number(
+    rawDetails.purchaseLimitPerParticipant
+      ?? rawDetails.purchaseLimitPerUser
+      ?? 1
+  );
+
+  return {
+    itemName: (rawDetails.itemName || '').trim(),
+    description: (rawDetails.description || '').trim(),
+    variants: normalizedVariants,
+    purchaseLimitPerParticipant: purchaseLimit,
+    stockQuantity: normalizedVariants.reduce((sum, variant) => sum + (variant.stockQuantity || 0), 0),
+    purchaseLimitPerUser: purchaseLimit,
+    attributes: Array.isArray(rawDetails.attributes) ? rawDetails.attributes : []
+  };
+}
+
+function validateMerchandiseDetails(merchandiseDetails) {
+  if (!merchandiseDetails.itemName) {
+    return 'Merchandise itemName is required.';
+  }
+
+  if (!Array.isArray(merchandiseDetails.variants) || merchandiseDetails.variants.length === 0) {
+    return 'Merchandise must include at least one variant.';
+  }
+
+  for (const variant of merchandiseDetails.variants) {
+    if (!variant.size || !variant.color) {
+      return 'Each merchandise variant must include size and color.';
+    }
+    if (Number.isNaN(variant.stockQuantity) || variant.stockQuantity < 0) {
+      return 'Each merchandise variant stockQuantity must be a number greater than or equal to 0.';
+    }
+  }
+
+  if (Number.isNaN(merchandiseDetails.purchaseLimitPerParticipant) || merchandiseDetails.purchaseLimitPerParticipant < 1) {
+    return 'Merchandise purchaseLimitPerParticipant must be at least 1.';
+  }
+
+  return null;
+}
+
 // Create a new event (Organizer only)
 const createEvent = async (req, res) => {
   try {
@@ -53,6 +104,16 @@ const createEvent = async (req, res) => {
     if (missingFields.length > 0) {
       return res.status(400).json({ message: `Missing required fields: ${missingFields.join(', ')}` });
     }
+
+    let normalizedMerchandiseDetails = {};
+    if (eventType === 'Merchandise') {
+      normalizedMerchandiseDetails = normalizeMerchandiseDetails(merchandiseDetails || {});
+      const merchandiseError = validateMerchandiseDetails(normalizedMerchandiseDetails);
+      if (merchandiseError) {
+        return res.status(400).json({ message: merchandiseError });
+      }
+    }
+
     const parsedTags = Array.isArray(tags) && tags.length > 0
       ? tags[0].split(',').map(t => t.trim()).filter(Boolean)
       : [];
@@ -69,7 +130,7 @@ const createEvent = async (req, res) => {
       registrationFee,
       tags: parsedTags,
       customFormSchema: eventType === 'Normal' ? customFormSchema : [],
-      merchandiseDetails: eventType === 'Merchandise' ? merchandiseDetails : {},
+      merchandiseDetails: eventType === 'Merchandise' ? normalizedMerchandiseDetails : {},
       status: 'Draft'
     });
 
@@ -349,6 +410,33 @@ const updateEvent = async (req, res) => {
 
     const wasDraft = event.status === 'Draft';
     const isPublishing = updates.status === 'Published';
+
+    const nextEventType = updates.eventType || event.eventType;
+    if (nextEventType === 'Merchandise') {
+      const existingMerchandise = event.merchandiseDetails?.toObject
+        ? event.merchandiseDetails.toObject()
+        : (event.merchandiseDetails || {});
+
+      const mergedMerchandise = {
+        ...existingMerchandise,
+        ...(updates.merchandiseDetails || {})
+      };
+
+      if (Array.isArray(updates.merchandiseDetails?.variants)) {
+        mergedMerchandise.variants = updates.merchandiseDetails.variants;
+      }
+
+      const normalizedMerchandise = normalizeMerchandiseDetails(mergedMerchandise);
+      const merchandiseError = validateMerchandiseDetails(normalizedMerchandise);
+      if (merchandiseError) {
+        return res.status(400).json({ message: merchandiseError });
+      }
+
+      updates.merchandiseDetails = normalizedMerchandise;
+      updates.customFormSchema = [];
+    } else if (nextEventType === 'Normal') {
+      updates.merchandiseDetails = {};
+    }
 
     // Apply editing restrictions based on status
     if (event.status === 'Draft') {
