@@ -269,6 +269,215 @@ function AuditLogModal({ registration, onClose }) {
     );
 }
 
+// Build a case-insensitive regex from the query; fall back to literal substring matching
+function buildSearchRegex(raw) {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+        return new RegExp(trimmed, 'i');
+    } catch {
+        // Invalid regex pattern — escape it and use as a literal substring match
+        return new RegExp(trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    }
+}
+
+// Highlight the matching portion of a string
+function Highlight({ text, regex }) {
+    if (!regex || !text) return <>{text}</>;
+    const match = regex.exec(text);
+    if (!match) return <>{text}</>;
+    const start = match.index;
+    const end = start + match[0].length;
+    return (
+        <>
+            {text.slice(0, start)}
+            <mark style={{ background: '#fef08a', borderRadius: '2px', padding: '0 1px' }}>{text.slice(start, end)}</mark>
+            {text.slice(end)}
+        </>
+    );
+}
+
+// ─── QUICK TICKET LOOKUP PANEL ─────────────────────────────────────────────
+function TicketLookupPanel({ attendees, onSuccess }) {
+    const [query, setQuery] = useState('');
+    const [reason, setReason] = useState('');
+    const [actionId, setActionId] = useState(null); // registrationId currently being saved
+    const [results, setResults] = useState([]);
+    const [flashMap, setFlashMap] = useState({});   // { [id]: { type, message } }
+
+    const regex = buildSearchRegex(query);
+
+    function handleSearch(e) {
+        const val = e.target.value;
+        setQuery(val);
+        setFlashMap({});
+        const re = buildSearchRegex(val);
+        if (!re) { setResults([]); return; }
+        setResults(
+            attendees.filter(r =>
+                re.test(r.ticketId) ||
+                re.test(r.participantName) ||
+                re.test(r.email)
+            )
+        );
+    }
+
+    async function handleMark(reg, attended) {
+        if (!reason.trim()) {
+            setFlashMap(prev => ({ ...prev, [reg.id]: { type: 'error', message: 'Enter a reason first.' } }));
+            return;
+        }
+        setActionId(reg.id);
+        setFlashMap(prev => { const n = { ...prev }; delete n[reg.id]; return n; });
+        try {
+            await api.patch(`/organizers/registrations/${reg.id}/attendance-override`, {
+                attended,
+                reason: reason.trim()
+            });
+            setFlashMap(prev => ({
+                ...prev,
+                [reg.id]: { type: 'success', message: `Marked as ${attended ? 'Present ✓' : 'Absent'}` }
+            }));
+            onSuccess();
+        } catch (err) {
+            setFlashMap(prev => ({
+                ...prev,
+                [reg.id]: { type: 'error', message: err.response?.data?.message || 'Override failed.' }
+            }));
+        } finally {
+            setActionId(null);
+        }
+    }
+
+    function handleClear() {
+        setQuery('');
+        setReason('');
+        setResults([]);
+        setFlashMap({});
+    }
+
+    return (
+        <div className="card mb-3">
+            <h3 className="page-subtitle" style={{ marginTop: 0 }}>🔍 Quick Ticket Lookup</h3>
+            <p style={{ color: '#6b7280', fontSize: '0.875rem', marginBottom: '0.75rem' }}>
+                Search by ticket ID, name, or email — supports regex patterns (e.g. <code>TKT-17</code>, <code>^john</code>, <code>iiit\.ac</code>).
+            </p>
+
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'center' }}>
+                <input
+                    className="input"
+                    placeholder="Ticket ID / name / email (regex OK)…"
+                    value={query}
+                    onChange={handleSearch}
+                    style={{ flex: '1 1 280px', maxWidth: '420px' }}
+                    autoComplete="off"
+                    spellCheck={false}
+                />
+                {query && (
+                    <button type="button" className="btn btn-outline btn-sm" onClick={handleClear}>Clear</button>
+                )}
+            </div>
+
+            {query && results.length === 0 && (
+                <p style={{ color: '#dc2626', fontSize: '0.875rem', marginBottom: '0.5rem' }}>
+                    ❌ No participants match <em>{query}</em>.
+                </p>
+            )}
+
+            {results.length > 0 && (
+                <>
+                    <div style={{ marginBottom: '0.6rem' }}>
+                        <label style={{ fontWeight: 600, fontSize: '0.875rem', display: 'block', marginBottom: '0.35rem' }}>
+                            Reason for override <span style={{ color: '#dc2626' }}>*</span>
+                            <span style={{ fontWeight: 400, color: '#6b7280', marginLeft: '0.4rem' }}>(applies to all actions below)</span>
+                        </label>
+                        <textarea
+                            className="input"
+                            rows={2}
+                            placeholder="Describe why you are manually overriding attendance…"
+                            value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            style={{ resize: 'vertical', maxWidth: '520px', width: '100%' }}
+                        />
+                    </div>
+
+                    <p style={{ color: '#6b7280', fontSize: '0.8rem', marginBottom: '0.5rem' }}>
+                        {results.length} match{results.length !== 1 ? 'es' : ''}
+                    </p>
+
+                    <div className="table-wrapper">
+                        <table className="table">
+                            <thead>
+                                <tr>
+                                    <th>Ticket ID</th>
+                                    <th>Name</th>
+                                    <th>Email</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {results.map((r) => {
+                                    const flash = flashMap[r.id];
+                                    const busy = actionId === r.id;
+                                    return (
+                                        <tr key={r.id}>
+                                            <td><code style={{ fontSize: '0.8rem' }}><Highlight text={r.ticketId} regex={regex} /></code></td>
+                                            <td><Highlight text={r.participantName} regex={regex} /></td>
+                                            <td style={{ fontSize: '0.82rem' }}><Highlight text={r.email} regex={regex} /></td>
+                                            <td>
+                                                <span className={`badge ${r.attended ? 'badge-success' : 'badge-warning'}`}>
+                                                    {r.attended ? '✓ Attended' : 'Not Yet'}
+                                                </span>
+                                                {r.attended && r.attendanceTimestamp && (
+                                                    <div style={{ fontSize: '0.75rem', color: '#6b7280', marginTop: '2px' }}>
+                                                        {formatUtcPlus530DateTime(r.attendanceTimestamp)}
+                                                    </div>
+                                                )}
+                                                {flash && (
+                                                    <div style={{
+                                                        fontSize: '0.75rem',
+                                                        color: flash.type === 'success' ? '#166534' : '#dc2626',
+                                                        marginTop: '3px'
+                                                    }}>
+                                                        {flash.message}
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td>
+                                                <div className="btn-group">
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-success"
+                                                        onClick={() => handleMark(r, true)}
+                                                        disabled={busy || r.attended}
+                                                        title={r.attended ? 'Already marked present' : 'Mark present'}
+                                                    >
+                                                        {busy ? '…' : '✓ Present'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-danger"
+                                                        onClick={() => handleMark(r, false)}
+                                                        disabled={busy || !r.attended}
+                                                        title={!r.attended ? 'Already not attended' : 'Mark absent'}
+                                                    >
+                                                        {busy ? '…' : '✗ Absent'}
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
+
 // ─── MAIN ATTENDANCE TAB ────────────────────────────────────────────────────
 export default function AttendanceTab({ eventId }) {
     const [data, setData] = useState(null);
@@ -337,6 +546,9 @@ export default function AttendanceTab({ eventId }) {
                     onClose={() => setAuditTarget(null)}
                 />
             )}
+
+            {/* Quick Ticket Lookup */}
+            <TicketLookupPanel attendees={data.attendees || []} onSuccess={fetchData} />
 
             {/* QR Scanner */}
             <div className="card mb-3">
