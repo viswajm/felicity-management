@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link } from 'react-router-dom';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
+import PageContainer from '../../components/ui/PageContainer';
+import Card from '../../components/ui/Card';
 
 function formatDate(dateStr) {
   if (!dateStr) return '—';
@@ -93,9 +95,7 @@ export default function BrowseEvents() {
   }, [debouncedSearch, eventType, tagsInput, trending, followedClubsMode, followedClubs, eligibility, startDateFrom, startDateTo]);
 
   return (
-    <div>
-      <h2 className="page-title">Browse Events</h2>
-
+    <PageContainer title="Browse Events">
       <div className="filter-bar">
         <input className="input" type="text" placeholder="Search events…"
           value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
@@ -137,31 +137,20 @@ export default function BrowseEvents() {
       {!loading && !error && events.length === 0 && <EmptyState message="No events found." icon="🎪" />}
 
       {!loading && events.length > 0 && (
-        <div className="table-wrapper">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th>Type</th>
-                <th>Organizer</th>
-                <th>Start Date</th>
-                <th>Tags</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.map((event) => (
-                <tr key={event._id}>
-                  <td><Link to={`/participant/events/${event._id}`}>{event.title}</Link></td>
-                  <td><span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span></td>
-                  <td>{getOrganizerName(event.organizer)}</td>
-                  <td>{formatDate(event.startDate)}</td>
-                  <td>{(event.tags || []).join(', ') || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="stat-grid">
+          {events.map((event) => (
+            <Card key={event._id}>
+              <div className="flex items-center" style={{ justifyContent: 'space-between', gap: '0.75rem' }}>
+                <Link to={`/participant/events/${event._id}`}><strong>{event.title}</strong></Link>
+                <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
+              </div>
+              <p className="mt-1"><strong>Organizer:</strong> {getOrganizerName(event.organizer)}</p>
+              <p className="mt-1"><strong>Start Date:</strong> {formatDate(event.startDate)}</p>
+              <p className="mt-1"><strong>Tags:</strong> {(event.tags || []).join(', ') || '—'}</p>
+            </Card>
+          ))}
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 }

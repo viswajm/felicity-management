@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
+import PageContainer from '../../components/ui/PageContainer';
 
 const INTEREST_OPTIONS = [
     'Technology', 'Cultural', 'Sports', 'Music', 'Art',
@@ -114,9 +115,9 @@ export default function ParticipantProfile() {
         .map((o) => o.organizationName || o.name || 'Unknown');
 
     return (
-        <div className="page-container-narrow" style={{ padding: 0 }}>
+        <PageContainer width="narrow">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h2 className="page-title" style={{ marginBottom: 0 }}>My Profile</h2>
+                <h1 className="page-title" style={{ marginBottom: 0 }}>My Profile</h1>
                 {!editMode && (
                     <button type="button" className="btn btn-primary" onClick={handleEditClick}>
                         Edit Profile
@@ -235,6 +236,6 @@ export default function ParticipantProfile() {
                 {pwErr && <div className="alert alert-error">{pwErr}</div>}
                 <button type="submit" className="btn btn-outline">Change Password</button>
             </form>
-        </div>
+        </PageContainer>
     );
 }

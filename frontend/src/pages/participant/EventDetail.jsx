@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
+import PageContainer from '../../components/ui/PageContainer';
 
 function formatDate(dateStr) {
   if (!dateStr) return '—';
@@ -162,10 +163,10 @@ export default function EventDetail() {
   const variants = merchandiseDetails.variants || [];
 
   return (
-    <div className="page-container-narrow" style={{ padding: 0 }}>
+    <PageContainer width="narrow">
       <button type="button" className="btn btn-outline mb-2" onClick={() => navigate(-1)}>← Back</button>
 
-      <h2 className="page-title" style={{ marginBottom: '0.5rem' }}>{event.title}</h2>
+      <h1 className="page-title" style={{ marginBottom: '0.5rem' }}>{event.title}</h1>
       <p className="text-secondary mb-2">
         <span className={`badge ${event.status === 'Published' ? 'badge-success' : 'badge-info'}`}>{event.status}</span>
         {' · '}
@@ -334,6 +335,6 @@ export default function EventDetail() {
         {regError && <div className="alert alert-error mt-2">{regError}</div>}
         {regSuccess && <div className="alert alert-success mt-2">{regSuccess}</div>}
       </div>
-    </div>
+    </PageContainer>
   );
 }

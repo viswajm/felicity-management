@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router-dom';
 import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
+import PageContainer from '../../components/ui/PageContainer';
 
 const DRAFT_ONLY = ['title', 'eventType', 'eligibility', 'startDate', 'endDate', 'registrationFee'];
 
@@ -219,9 +220,7 @@ export default function EditEvent() {
   const merchandiseFieldsLocked = status !== 'Draft' || fullyLocked;
 
   return (
-    <div className="page-container-narrow" style={{ padding: 0 }}>
-      <h2 className="page-title">Edit Event</h2>
-
+    <PageContainer title="Edit Event" width="narrow">
       {status && (
         <p className="mb-2">
           <strong>Status:</strong>{' '}
@@ -478,6 +477,6 @@ export default function EditEvent() {
           </button>
         </div>
       </form>
-    </div>
+    </PageContainer>
   );
 }

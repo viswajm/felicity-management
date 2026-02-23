@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link } from 'react-router-dom';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
+import PageContainer from '../../components/ui/PageContainer';
+import Card from '../../components/ui/Card';
 
 function formatDate(dateStr) {
   if (!dateStr) return '—';
@@ -35,7 +37,10 @@ export default function ParticipantDashboard() {
 
   useEffect(() => {
     api.get('/participants/dashboard')
-      .then((res) => setDashboard(res.data))
+      .then((res) => {
+        console.log('Participant Dashboard response:', res.data);
+        setDashboard(res.data);
+      })
       .catch((err) => setError(err.response?.data?.message || 'Failed to load dashboard.'))
       .finally(() => setLoading(false));
   }, []);
@@ -46,11 +51,7 @@ export default function ParticipantDashboard() {
   const items = dashboard[tab] || [];
 
   return (
-    <div>
-      <h1 className="page-title">
-        {user?.displayName ? `Welcome back, ${user.displayName}!` : 'My Dashboard'}
-      </h1>
-
+    <PageContainer title={user?.displayName ? `Welcome back, ${user.displayName}!` : 'My Dashboard'}>
       <div className="tabs">
         {TABS.map((t) => (
           <button
@@ -67,42 +68,31 @@ export default function ParticipantDashboard() {
       {items.length === 0 ? (
         <EmptyState message="No registrations in this category." />
       ) : (
-        <div className="table-wrapper">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Event</th>
-                <th>Type</th>
-                <th>Organizer</th>
-                <th>Ticket ID</th>
-                <th>Status</th>
-                <th>Registered On</th>
-                <th>QR</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((reg) => {
-                const ev = reg.event || {};
-                return (
-                  <tr key={reg.ticketId || reg._id}>
-                    <td><Link to={`/participant/events/${ev._id || ''}`}>{ev.title || '—'}</Link></td>
-                    <td>{ev.eventType || '—'}</td>
-                    <td>{getOrganizerName(ev.organizer)}</td>
-                    <td><code>{reg.ticketId || '—'}</code></td>
-                    <td><span className={`badge ${reg.status === 'Registered' ? 'badge-success' : reg.status === 'Cancelled' ? 'badge-danger' : 'badge-info'}`}>{reg.status || '—'}</span></td>
-                    <td>{formatDate(reg.registrationDate)}</td>
-                    <td>
-                      {reg.qrCode ? (
-                        <img src={reg.qrCode} alt="QR" width={48} height={48} />
-                      ) : '—'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="stat-grid">
+          {items.map((reg) => {
+            const ev = reg.event || {};
+            return (
+              <Card key={reg.ticketId || reg._id}>
+                <div className="flex items-center" style={{ justifyContent: 'space-between', gap: '0.75rem' }}>
+                  <Link to={`/participant/events/${ev._id || ''}`}><strong>{ev.title || '—'}</strong></Link>
+                  <span className={`badge ${ev.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{ev.eventType || '—'}</span>
+                </div>
+                <p className="mt-1"><strong>Organizer:</strong> {getOrganizerName(ev.organizer)}</p>
+                <p className="mt-1"><strong>Ticket ID:</strong> <code>{reg.ticketId || '—'}</code></p>
+                <p className="mt-1">
+                  <strong>Status:</strong>{' '}
+                  <span className={`badge ${reg.status === 'Registered' ? 'badge-success' : reg.status === 'Cancelled' ? 'badge-danger' : 'badge-info'}`}>{reg.status || '—'}</span>
+                </p>
+                <p className="mt-1"><strong>Registered On:</strong> {formatDate(reg.registrationDate)}</p>
+                <p className="mt-1"><strong>QR:</strong></p>
+                {reg.qrCode ? (
+                  <img src={reg.qrCode} alt="QR" width={64} height={64} />
+                ) : '—'}
+              </Card>
+            );
+          })}
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 }

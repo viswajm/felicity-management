@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link } from 'react-router-dom';
 import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
+import PageContainer from '../../components/ui/PageContainer';
+import Card from '../../components/ui/Card';
 
 export default function OrganizerListing() {
     const [organizers, setOrganizers] = useState([]);
@@ -41,43 +43,30 @@ export default function OrganizerListing() {
     if (error) return <ErrorBanner message={error} />;
 
     return (
-        <div>
-            <h2 className="page-title">Clubs / Organizers</h2>
+        <PageContainer title="Clubs / Organizers">
             {organizers.length === 0 ? (
                 <EmptyState message="No organizers found." icon="🏢" />
             ) : (
-                <div className="table-wrapper">
-                    <table className="table">
-                        <thead>
-                            <tr>
-                                <th>Name</th>
-                                <th>Category</th>
-                                <th>Contact</th>
-                                <th>Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {organizers.map((org) => {
-                                const isFollowing = followedClubs.includes(String(org.id));
-                                return (
-                                    <tr key={org.id}>
-                                        <td><Link to={`/participant/organizers/${org.id}`}>{org.name}</Link></td>
-                                        <td>{org.category || '—'}</td>
-                                        <td>{org.contactEmail || '—'}</td>
-                                        <td>
-                                            <button type="button"
-                                                className={`btn btn-sm ${isFollowing ? 'btn-outline' : 'btn-primary'}`}
-                                                onClick={() => toggleFollow(org.id)}>
-                                                {isFollowing ? 'Unfollow' : 'Follow'}
-                                            </button>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
+                <div className="stat-grid">
+                    {organizers.map((org) => {
+                        const isFollowing = followedClubs.includes(String(org.id));
+                        return (
+                            <Card key={org.id}>
+                                <p><Link to={`/participant/organizers/${org.id}`}><strong>{org.name}</strong></Link></p>
+                                <p className="mt-1"><strong>Category:</strong> {org.category || '—'}</p>
+                                <p className="mt-1"><strong>Contact:</strong> {org.contactEmail || '—'}</p>
+                                <div className="mt-1" style={{ paddingTop: '0.5rem' }}>
+                                    <button type="button"
+                                        className={`btn btn-sm ${isFollowing ? 'btn-outline' : 'btn-primary'}`}
+                                        onClick={() => toggleFollow(org.id)}>
+                                        {isFollowing ? 'Unfollow' : 'Follow'}
+                                    </button>
+                                </div>
+                            </Card>
+                        );
+                    })}
                 </div>
             )}
-        </div>
+        </PageContainer>
     );
 }

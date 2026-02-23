@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
+import PageContainer from '../../components/ui/PageContainer';
 
 const initialState = {
   title: '', description: '', eventType: 'Normal', eligibility: 'Open to all',
@@ -170,8 +171,7 @@ export default function CreateEvent() {
   }
 
   return (
-    <div className="page-container-narrow" style={{ padding: 0 }}>
-      <h2 className="page-title">Create Event</h2>
+    <PageContainer title="Create Event" width="narrow">
       {error && <div className="alert alert-error">{error}</div>}
 
       <form onSubmit={handleSubmit}>
@@ -364,6 +364,6 @@ export default function CreateEvent() {
           </button>
         </div>
       </form>
-    </div>
+    </PageContainer>
   );
 }

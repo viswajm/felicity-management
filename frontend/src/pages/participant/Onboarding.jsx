@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
+import PageContainer from '../../components/ui/PageContainer';
 
 const INTEREST_OPTIONS = [
   'Technology', 'Cultural', 'Sports', 'Music', 'Art',
@@ -57,9 +58,7 @@ export default function Onboarding() {
   if (loading) return <Spinner />;
 
   return (
-    <div className="page-container-narrow">
-      <h2 className="page-title">Complete Your Onboarding</h2>
-
+    <PageContainer title="Complete Your Onboarding" width="narrow">
       <ErrorBanner message={error} />
 
       <form onSubmit={handleSubmit}>
@@ -97,6 +96,6 @@ export default function Onboarding() {
           {submitting ? 'Saving…' : 'Complete Onboarding'}
         </button>
       </form>
-    </div>
+    </PageContainer>
   );
 }

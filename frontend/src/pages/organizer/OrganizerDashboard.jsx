@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link } from 'react-router-dom';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
+import PageContainer from '../../components/ui/PageContainer';
+import Card from '../../components/ui/Card';
 
 function formatDate(d) {
   if (!d) return '—';
@@ -20,7 +22,10 @@ export default function OrganizerDashboard() {
   function fetchEvents() {
     setLoading(true);
     api.get('/events/organizer/my-events')
-      .then((res) => setEvents(res.data.events))
+      .then((res) => {
+        console.log('Organizer Dashboard response:', res.data);
+        setEvents(res.data.events);
+      })
       .catch((err) => setError(err.response?.data?.message || 'Failed to load events.'))
       .finally(() => setLoading(false));
   }
@@ -45,70 +50,53 @@ export default function OrganizerDashboard() {
   );
 
   return (
-    <div>
-      <div className="flex items-center" style={{ justifyContent: 'space-between', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-        <h2 className="page-title" style={{ marginBottom: 0 }}>
-            {user?.displayName ? `Welcome back, ${user.displayName}!` : 'My Events'}
-          </h2>
+    <PageContainer title={user?.displayName ? `Welcome back, ${user.displayName}!` : 'My Events'}>
+      <div className="flex items-center" style={{ justifyContent: 'flex-end', marginBottom: '1.5rem' }}>
         <Link to="/organizer/create" className="btn btn-primary">+ Create Event</Link>
       </div>
 
       {events.length === 0 ? (
         <EmptyState message="No events yet. Create your first event!" icon="🎉" />
       ) : (
-        <div className="table-wrapper">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th>Type</th>
-                <th>Start Date</th>
-                <th>Deadline</th>
-                <th>Status</th>
-                <th>Regs</th>
-                <th>Revenue</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.map((event) => {
-                const regs = event.registrations ?? 0;
-                const rev = event.revenue ?? regs * (event.registrationFee ?? 0);
-                return (
-                  <tr key={event._id}>
-                    <td><strong>{event.title}</strong></td>
-                    <td><span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span></td>
-                    <td>{formatDate(event.startDate)}</td>
-                    <td>{formatDate(event.registrationDeadline)}</td>
-                    <td><span className={`badge ${event.status === 'Published' ? 'badge-success' : event.status === 'Draft' ? 'badge-info' : 'badge-warning'}`}>{event.status}</span></td>
-                    <td>{regs}</td>
-                    <td>₹{rev.toLocaleString()}</td>
-                    <td>
-                      <div className="btn-group">
-                        <Link to={`/organizer/events/${event._id}`} className="btn btn-sm btn-outline">View</Link>
-                        <Link to={`/organizer/edit/${event._id}`} className="btn btn-sm btn-outline">Edit</Link>
-                        {event.status === 'Draft' && (
-                          <button type="button" className="btn btn-sm btn-success" onClick={() => publishEvent(event._id)}>
-                            Publish
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={5}><strong>Total</strong></td>
-                <td><strong>{totalRegistrations}</strong></td>
-                <td><strong>₹{totalRevenue.toLocaleString()}</strong></td>
-                <td />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+        <>
+          <div className="stat-grid">
+            {events.map((event) => {
+              const regs = event.registrations ?? 0;
+              const rev = event.revenue ?? regs * (event.registrationFee ?? 0);
+              return (
+                <Card key={event._id}>
+                  <div className="flex items-center" style={{ justifyContent: 'space-between', gap: '0.75rem' }}>
+                    <strong>{event.title}</strong>
+                    <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
+                  </div>
+                  <p className="mt-1"><strong>Start Date:</strong> {formatDate(event.startDate)}</p>
+                  <p className="mt-1"><strong>Deadline:</strong> {formatDate(event.registrationDeadline)}</p>
+                  <p className="mt-1">
+                    <strong>Status:</strong>{' '}
+                    <span className={`badge ${event.status === 'Published' ? 'badge-success' : event.status === 'Draft' ? 'badge-info' : 'badge-warning'}`}>{event.status}</span>
+                  </p>
+                  <p className="mt-1"><strong>Registrations:</strong> {regs}</p>
+                  <p className="mt-1"><strong>Revenue:</strong> ₹{rev.toLocaleString()}</p>
+                  <div className="btn-group mt-1" style={{ paddingTop: '0.5rem' }}>
+                    <Link to={`/organizer/events/${event._id}`} className="btn btn-sm btn-outline">View</Link>
+                    <Link to={`/organizer/edit/${event._id}`} className="btn btn-sm btn-outline">Edit</Link>
+                    {event.status === 'Draft' && (
+                      <button type="button" className="btn btn-sm btn-success" onClick={() => publishEvent(event._id)}>
+                        Publish
+                      </button>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+
+          <div className="card" style={{ marginTop: '1rem' }}>
+            <p><strong>Total Registrations:</strong> {totalRegistrations}</p>
+            <p className="mt-1"><strong>Total Revenue:</strong> ₹{totalRevenue.toLocaleString()}</p>
+          </div>
+        </>
       )}
-    </div>
+    </PageContainer>
   );
 }

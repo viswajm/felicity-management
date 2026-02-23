@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import api from '../../api/axios';
+import PageContainer from '../../components/ui/PageContainer';
 
 const CATEGORY_OPTIONS = ['Cultural', 'Technical', 'Sports', 'Management', 'Fest', 'Other'];
 
@@ -35,9 +36,7 @@ export default function CreateOrganizer() {
   };
 
   return (
-    <div className="page-container-narrow" style={{ padding: 0 }}>
-      <h2 className="page-title">Create Organizer</h2>
-
+    <PageContainer title="Create Organizer" width="narrow">
       {credentials && (
         <div className="alert alert-success">
           <p><strong>Organizer created successfully.</strong></p>
@@ -75,6 +74,6 @@ export default function CreateOrganizer() {
           {submitting ? 'Creating…' : 'Create Organizer'}
         </button>
       </form>
-    </div>
+    </PageContainer>
   );
 }

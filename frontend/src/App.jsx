@@ -1,7 +1,7 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './routes/ProtectedRoute.jsx';
-import DashboardLayout from './layouts/DashboardLayout.jsx';
+import MainLayout from './components/layout/MainLayout.jsx';
 import Login from './pages/auth/Login.jsx';
 import Register from './pages/auth/Register.jsx';
 import NotFound from './pages/shared/NotFound.jsx';
@@ -47,7 +47,7 @@ function App() {
         path="/participant"
         element={
           <ProtectedRoute allowedRoles={['participant']}>
-            <DashboardLayout />
+            <MainLayout />
           </ProtectedRoute>
         }
       >
@@ -65,7 +65,7 @@ function App() {
         path="/organizer"
         element={
           <ProtectedRoute allowedRoles={['organizer']}>
-            <DashboardLayout />
+            <MainLayout />
           </ProtectedRoute>
         }
       >
@@ -81,7 +81,7 @@ function App() {
         path="/admin"
         element={
           <ProtectedRoute allowedRoles={['admin']}>
-            <DashboardLayout />
+            <MainLayout />
           </ProtectedRoute>
         }
       >

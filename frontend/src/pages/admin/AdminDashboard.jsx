@@ -3,6 +3,8 @@ import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
+import PageContainer from '../../components/ui/PageContainer';
+import Card from '../../components/ui/Card';
 
 export default function AdminDashboard() {
   const [summary, setSummary] = useState(null);
@@ -15,6 +17,7 @@ export default function AdminDashboard() {
   useEffect(() => {
     Promise.all([api.get('/admin/dashboard'), api.get('/admin/organizers')])
       .then(([dashRes, orgRes]) => {
+        console.log('Admin Dashboard response:', { summary: dashRes.data.summary, organizers: orgRes.data.organizers });
         setSummary(dashRes.data.summary);
         setOrganizers(orgRes.data.organizers);
       })
@@ -76,9 +79,7 @@ export default function AdminDashboard() {
   ];
 
   return (
-    <div>
-      <h2 className="page-title">Admin Dashboard</h2>
-
+    <PageContainer title="Admin Dashboard">
       <div className="stat-grid">
         {stats.map(({ label, value }) => (
           <div key={label} className="stat-card">
@@ -92,66 +93,50 @@ export default function AdminDashboard() {
       {organizers.length === 0 ? (
         <EmptyState message="No organizers found." icon="🏢" />
       ) : (
-        <div className="table-wrapper">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Login Email</th>
-                <th>Category</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {organizers.map((org) => {
-                const fb = resetFeedback[org.id];
-                return (
-                  <React.Fragment key={org.id}>
-                    <tr>
-                      <td><strong>{org.name}</strong></td>
-                      <td>{org.email}</td>
-                      <td>{org.category}</td>
-                      <td>
-                        <span className={`badge ${org.isApproved ? 'badge-success' : 'badge-danger'}`}>
-                          {org.isApproved ? 'Active' : 'Disabled'}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="btn-group">
-                          <button className="btn btn-sm btn-warning" onClick={() => handleResetPassword(org.id)} disabled={resetting[org.id]}>
-                            {resetting[org.id] ? '…' : 'Reset Password'}
-                          </button>
-                          <button className={`btn btn-sm ${org.isApproved ? 'btn-danger' : 'btn-success'}`}
-                            onClick={() => handleToggleStatus(org.id)}>
-                            {org.isApproved ? 'Disable' : 'Enable'}
-                          </button>
-                          <button className="btn btn-sm btn-danger" onClick={() => handleDelete(org.id)}>Delete</button>
-                        </div>
-                      </td>
-                    </tr>
-                    {fb && (
-                      <tr>
-                        <td colSpan={5} style={{ padding: '0.5rem 1rem' }}>
-                          {fb.status === 'success' ? (
-                            <div className="alert alert-success" style={{ marginBottom: 0 }}>
-                              <strong>{fb.message}</strong>
-                              {' | '}Email: <strong>{fb.email}</strong>
-                              {' | '}New password: <strong>{fb.newPassword}</strong>
-                            </div>
-                          ) : (
-                            <div className="alert alert-error" style={{ marginBottom: 0 }}>{fb.message}</div>
-                          )}
-                        </td>
-                      </tr>
+        <div className="stat-grid">
+          {organizers.map((org) => {
+            const fb = resetFeedback[org.id];
+            return (
+              <Card key={org.id}>
+                <p><strong>{org.name}</strong></p>
+                <p className="mt-1"><strong>Email:</strong> {org.email}</p>
+                <p className="mt-1"><strong>Category:</strong> {org.category || '—'}</p>
+                <p className="mt-1">
+                  <strong>Status:</strong>{' '}
+                  <span className={`badge ${org.isApproved ? 'badge-success' : 'badge-danger'}`}>
+                    {org.isApproved ? 'Active' : 'Disabled'}
+                  </span>
+                </p>
+
+                <div className="btn-group mt-1" style={{ paddingTop: '0.5rem' }}>
+                  <button className="btn btn-sm btn-warning" onClick={() => handleResetPassword(org.id)} disabled={resetting[org.id]}>
+                    {resetting[org.id] ? '…' : 'Reset Password'}
+                  </button>
+                  <button className={`btn btn-sm ${org.isApproved ? 'btn-danger' : 'btn-success'}`}
+                    onClick={() => handleToggleStatus(org.id)}>
+                    {org.isApproved ? 'Disable' : 'Enable'}
+                  </button>
+                  <button className="btn btn-sm btn-danger" onClick={() => handleDelete(org.id)}>Delete</button>
+                </div>
+
+                {fb && (
+                  <div style={{ marginTop: '0.75rem' }}>
+                    {fb.status === 'success' ? (
+                      <div className="alert alert-success" style={{ marginBottom: 0 }}>
+                        <strong>{fb.message}</strong>
+                        {' | '}Email: <strong>{fb.email}</strong>
+                        {' | '}New password: <strong>{fb.newPassword}</strong>
+                      </div>
+                    ) : (
+                      <div className="alert alert-error" style={{ marginBottom: 0 }}>{fb.message}</div>
                     )}
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+                  </div>
+                )}
+              </Card>
+            );
+          })}
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 }

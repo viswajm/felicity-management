@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
+import PageContainer from '../../components/ui/PageContainer';
 
 const CATEGORY_OPTIONS = ['Cultural', 'Technical', 'Sports', 'Management', 'Fest', 'Other'];
 
@@ -87,9 +88,9 @@ export default function OrganizerProfile() {
     if (!profile) return null;
 
     return (
-        <div className="page-container-narrow" style={{ padding: 0 }}>
+        <PageContainer width="narrow">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h2 className="page-title" style={{ marginBottom: 0 }}>Organizer Profile</h2>
+                <h1 className="page-title" style={{ marginBottom: 0 }}>Organizer Profile</h1>
                 {!editMode && (
                     <button type="button" className="btn btn-primary" onClick={handleEditClick}>
                         Edit Profile
@@ -158,6 +159,6 @@ export default function OrganizerProfile() {
             <button type="button" className="btn btn-warning" onClick={handleRequestReset}>Request Password Reset</button>
             {resetMsg && <div className="alert alert-success mt-2">{resetMsg}</div>}
             {resetErr && <div className="alert alert-error mt-2">{resetErr}</div>}
-        </div>
+        </PageContainer>
     );
 }

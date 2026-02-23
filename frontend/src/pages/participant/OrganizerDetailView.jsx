@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router';
+import { useParams, Link } from 'react-router-dom';
 import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
+import PageContainer from '../../components/ui/PageContainer';
 
 function formatDate(d) {
     if (!d) return '—';
@@ -34,9 +35,7 @@ export default function OrganizerDetailView() {
     if (!organizer) return null;
 
     return (
-        <div className="page-container-narrow" style={{ padding: 0 }}>
-            <h2 className="page-title">{organizer.name}</h2>
-
+        <PageContainer title={organizer.name} width="narrow">
             <div className="card mb-3">
                 <p><strong>Category:</strong> {organizer.category || '—'}</p>
                 <p className="mt-1"><strong>Description:</strong> {organizer.description || '—'}</p>
@@ -82,6 +81,6 @@ export default function OrganizerDetailView() {
                     </table>
                 </div>
             )}
-        </div>
+        </PageContainer>
     );
 }

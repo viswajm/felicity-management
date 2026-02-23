@@ -3,6 +3,7 @@ import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
+import PageContainer from '../../components/ui/PageContainer';
 
 function formatDate(d) {
     if (!d) return '—';
@@ -46,9 +47,7 @@ export default function PasswordResetRequests() {
     if (error) return <ErrorBanner message={error} />;
 
     return (
-        <div>
-            <h2 className="page-title">Password Reset Requests</h2>
-
+        <PageContainer title="Password Reset Requests">
             {requests.length === 0 ? (
                 <EmptyState message="No pending password reset requests." icon="🔒" />
             ) : (
@@ -100,6 +99,6 @@ export default function PasswordResetRequests() {
                     </table>
                 </div>
             )}
-        </div>
+        </PageContainer>
     );
 }

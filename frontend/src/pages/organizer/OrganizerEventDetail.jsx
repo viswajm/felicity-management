@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
+import PageContainer from '../../components/ui/PageContainer';
 
 function formatDate(d) {
     if (!d) return '—';
@@ -78,10 +79,10 @@ export default function OrganizerEventDetail() {
     if (!event) return null;
 
     return (
-        <div>
+        <PageContainer>
             <button type="button" className="btn btn-outline mb-2" onClick={() => navigate(-1)}>← Back</button>
 
-            <h2 className="page-title" style={{ marginBottom: '0.5rem' }}>{event.title}</h2>
+            <h1 className="page-title" style={{ marginBottom: '0.5rem' }}>{event.title}</h1>
 
             <div className="card mb-3">
                 <p><strong>Type:</strong> <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
@@ -184,6 +185,6 @@ export default function OrganizerEventDetail() {
                     </table>
                 </div>
             )}
-        </div>
+        </PageContainer>
     );
 }

@@ -114,9 +114,9 @@ const createEvent = async (req, res) => {
       }
     }
 
-    const parsedTags = Array.isArray(tags) && tags.length > 0
-      ? tags[0].split(',').map(t => t.trim()).filter(Boolean)
-      : [];
+    // const parsedTags = Array.isArray(tags) && tags.length > 0
+    //   ? tags[0].split(',').map(t => t.trim()).filter(Boolean)
+    //   : [];
     const event = await Event.create({
       title,
       description,
@@ -128,7 +128,7 @@ const createEvent = async (req, res) => {
       endDate,
       registrationLimit,
       registrationFee,
-      tags: parsedTags,
+      tags,
       customFormSchema: eventType === 'Normal' ? customFormSchema : [],
       merchandiseDetails: eventType === 'Merchandise' ? normalizedMerchandiseDetails : {},
       status: 'Draft'
