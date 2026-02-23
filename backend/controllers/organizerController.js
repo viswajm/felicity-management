@@ -646,6 +646,210 @@ const requestPasswordReset = async (req, res) => {
   }
 };
 
+// ─── QR Scan: mark attendance from a scanned QR payload ────────────────────
+const scanQRCode = async (req, res) => {
+  try {
+    const { eventId } = req.params;
+    const { ticketId, participantId } = req.body;
+
+    if (!ticketId || !participantId) {
+      return res.status(400).json({ message: 'Invalid QR payload: ticketId and participantId are required' });
+    }
+
+    const event = await Event.findById(eventId);
+    if (!event) return res.status(404).json({ message: 'Event not found' });
+
+    if (event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: 'Not authorized to scan for this event' });
+    }
+
+    const registration = await Registration.findOne({ event: eventId, ticketId });
+    if (!registration) {
+      return res.status(404).json({ message: 'No valid ticket found for this event' });
+    }
+
+    if (registration.participant.toString() !== participantId) {
+      return res.status(400).json({ message: 'Ticket participant mismatch — invalid QR code' });
+    }
+
+    // Reject duplicate scans
+    if (registration.attended) {
+      return res.status(409).json({
+        message: 'Duplicate scan: participant already marked as attended',
+        attendanceTimestamp: registration.attendanceTimestamp
+      });
+    }
+
+    registration.attended = true;
+    registration.attendanceTimestamp = new Date();
+    registration.attendanceAuditLog.push({
+      action: 'qr_scan',
+      performedBy: req.user.sub,
+      reason: 'QR code scanned',
+      timestamp: new Date()
+    });
+    await registration.save();
+
+    const profile = await registration.populate({
+      path: 'participant',
+      select: 'email',
+      populate: { path: 'participantProfile', select: 'firstName lastName' }
+    });
+    const p = profile.participant?.participantProfile;
+    const name = p ? `${p.firstName} ${p.lastName}` : 'Participant';
+
+    return res.status(200).json({
+      message: `Attendance marked for ${name}`,
+      ticketId: registration.ticketId,
+      attendanceTimestamp: registration.attendanceTimestamp
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || 'Failed to process QR scan' });
+  }
+};
+
+// ─── Get attendance dashboard for an event ──────────────────────────────────
+const getAttendanceDashboard = async (req, res) => {
+  try {
+    const { eventId } = req.params;
+
+    const event = await Event.findById(eventId);
+    if (!event) return res.status(404).json({ message: 'Event not found' });
+
+    if (event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: 'Not authorized to view attendance for this event' });
+    }
+
+    const registrations = await Registration.find({
+      event: eventId,
+      status: { $in: ['Registered', 'Completed'] }
+    })
+      .populate({
+        path: 'participant',
+        select: 'email',
+        populate: { path: 'participantProfile', select: 'firstName lastName contactNumber participantType' }
+      })
+      .sort({ attended: -1, registrationDate: 1 });
+
+    const list = registrations.map(reg => {
+      const profile = reg.participant?.participantProfile;
+      return {
+        id: reg._id,
+        participantName: profile ? `${profile.firstName} ${profile.lastName}` : 'Unknown',
+        email: reg.participant?.email || '',
+        participantType: profile?.participantType || '',
+        ticketId: reg.ticketId || '—',
+        attended: reg.attended,
+        attendanceTimestamp: reg.attendanceTimestamp || null,
+        status: reg.status,
+        auditLog: reg.attendanceAuditLog || []
+      };
+    });
+
+    const attendedCount = list.filter(r => r.attended).length;
+    return res.status(200).json({
+      total: list.length,
+      attendedCount,
+      notAttendedCount: list.length - attendedCount,
+      attendees: list
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || 'Failed to fetch attendance dashboard' });
+  }
+};
+
+// ─── Manual attendance override with audit logging ──────────────────────────
+const manualAttendanceOverride = async (req, res) => {
+  try {
+    const { registrationId } = req.params;
+    const { attended, reason } = req.body;
+
+    if (typeof attended !== 'boolean') {
+      return res.status(400).json({ message: '"attended" must be a boolean' });
+    }
+
+    const registration = await Registration.findById(registrationId).populate('event');
+    if (!registration) return res.status(404).json({ message: 'Registration not found' });
+
+    if (registration.event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: 'Not authorized to override attendance for this event' });
+    }
+
+    registration.attended = attended;
+    if (attended) {
+      registration.attendanceTimestamp = registration.attendanceTimestamp || new Date();
+    }
+    registration.attendanceAuditLog.push({
+      action: attended ? 'marked_present' : 'marked_absent',
+      performedBy: req.user.sub,
+      reason: reason || 'Manual override by organizer',
+      timestamp: new Date()
+    });
+    await registration.save();
+
+    return res.status(200).json({
+      message: `Attendance manually ${attended ? 'marked present' : 'marked absent'}`,
+      attended: registration.attended,
+      attendanceTimestamp: registration.attendanceTimestamp
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || 'Failed to override attendance' });
+  }
+};
+
+// ─── Export attendance report as CSV ────────────────────────────────────────
+const exportAttendanceCSV = async (req, res) => {
+  try {
+    const { eventId } = req.params;
+
+    const event = await Event.findById(eventId);
+    if (!event) return res.status(404).json({ message: 'Event not found' });
+
+    if (event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: 'Not authorized to export attendance for this event' });
+    }
+
+    const registrations = await Registration.find({ event: eventId })
+      .populate({
+        path: 'participant',
+        select: 'email',
+        populate: { path: 'participantProfile', select: 'firstName lastName contactNumber participantType' }
+      })
+      .sort({ attended: -1, registrationDate: 1 });
+
+    const headers = ['Ticket ID', 'Name', 'Email', 'Contact', 'Type', 'Attended', 'Attendance Time (UTC+5:30)', 'Reg Status'];
+    const csvRows = [headers.join(',')];
+
+    registrations.forEach(reg => {
+      const profile = reg.participant?.participantProfile;
+      const name = profile ? `${profile.firstName} ${profile.lastName}` : 'Unknown';
+      const attendanceTime = reg.attended && reg.attendanceTimestamp ? formatUtcPlus530(reg.attendanceTimestamp) : '';
+      const row = [
+        reg.ticketId || '',
+        `"${name}"`,
+        reg.participant?.email || '',
+        profile?.contactNumber || '',
+        profile?.participantType || '',
+        reg.attended ? 'Yes' : 'No',
+        `"${attendanceTime}"`,
+        reg.status
+      ];
+      csvRows.push(row.join(','));
+    });
+
+    const csvContent = csvRows.join('\n');
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="attendance_${eventId}_${Date.now()}.csv"`);
+    return res.status(200).send(csvContent);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || 'Failed to export attendance CSV' });
+  }
+};
+
 module.exports = {
   getProfile,
   updateProfile,
@@ -656,5 +860,9 @@ module.exports = {
   updateRegistrationPaymentApprovalStatus,
   getDashboardSummary,
   changePassword,
-  requestPasswordReset
+  requestPasswordReset,
+  scanQRCode,
+  getAttendanceDashboard,
+  manualAttendanceOverride,
+  exportAttendanceCSV
 };

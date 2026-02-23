@@ -10,7 +10,11 @@ const {
   updateRegistrationPaymentApprovalStatus,
   getDashboardSummary,
   changePassword,
-  requestPasswordReset
+  requestPasswordReset,
+  scanQRCode,
+  getAttendanceDashboard,
+  manualAttendanceOverride,
+  exportAttendanceCSV
 } = require("../controllers/organizerController");
 
 const router = express.Router();
@@ -26,5 +30,11 @@ router.get("/events/:eventId/export-csv", verifyToken, checkRole(['organizer']),
 router.patch("/registrations/:registrationId/payment-approval", verifyToken, checkRole(['organizer']), updateRegistrationPaymentApprovalStatus);
 router.post("/change-password", verifyToken, checkRole(['organizer']), changePassword);
 router.post("/request-password-reset", verifyToken, checkRole(['organizer']), requestPasswordReset);
+
+// Attendance routes
+router.post("/events/:eventId/scan-qr", verifyToken, checkRole(['organizer']), scanQRCode);
+router.get("/events/:eventId/attendance", verifyToken, checkRole(['organizer']), getAttendanceDashboard);
+router.get("/events/:eventId/attendance-csv", verifyToken, checkRole(['organizer']), exportAttendanceCSV);
+router.patch("/registrations/:registrationId/attendance-override", verifyToken, checkRole(['organizer']), manualAttendanceOverride);
 
 module.exports = router;

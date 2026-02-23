@@ -5,6 +5,7 @@ import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
 import PageContainer from '../../components/ui/PageContainer';
+import AttendanceTab from './AttendanceTab';
 
 function formatUtcPlus530DateTime(value) {
     if (!value) return '—';
@@ -166,6 +167,13 @@ export default function OrganizerEventDetail() {
                         Payment Approvals ({paymentApprovals.length})
                     </button>
                 )}
+                <button
+                    type="button"
+                    onClick={() => setActiveTab('attendance')}
+                    className={`tab${activeTab === 'attendance' ? ' active' : ''}`}
+                >
+                    📷 Attendance
+                </button>
             </div>
 
             {activeTab === 'participants' && (
@@ -234,6 +242,10 @@ export default function OrganizerEventDetail() {
                         </div>
                     )}
                 </>
+            )}
+
+            {activeTab === 'attendance' && (
+                <AttendanceTab eventId={id} />
             )}
 
             {activeTab === 'payments' && Number(event.registrationFee || 0) > 0 && (

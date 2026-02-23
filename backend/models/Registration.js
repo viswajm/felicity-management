@@ -40,9 +40,19 @@ const registrationSchema = new mongoose.Schema({
   paymentApprovalRemark: { type: String },
   paymentApprovedAt: { type: Date },
 
-  // Attendance Tracking (basic feature for event management)
+  // Attendance Tracking
   attended: { type: Boolean, default: false },
-  attendanceTimestamp: { type: Date }
+  attendanceTimestamp: { type: Date },
+
+  // Audit log for manual attendance overrides
+  attendanceAuditLog: [
+    {
+      action: { type: String, enum: ['marked_present', 'marked_absent', 'qr_scan'] },
+      performedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      reason: { type: String },
+      timestamp: { type: Date, default: Date.now }
+    }
+  ]
 },
   {
     timestamps: true
