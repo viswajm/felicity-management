@@ -623,10 +623,25 @@ const changePassword = async (req, res) => {
   return res.status(403).json({ message: "Organizer password reset must be handled by Admin." });
 };
 
+// Get this organizer's own password reset request history
+const getMyPasswordResetRequests = async (req, res) => {
+  try {
+    const organizerId = req.user.sub;
+    const requests = await PasswordResetRequest.find({ organizer: organizerId })
+      .sort({ createdAt: -1 })
+      .limit(10);
+    return res.status(200).json({ requests });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || 'Failed to fetch request history' });
+  }
+};
+
 // Request password reset (creates a Pending request for admin to handle)
 const requestPasswordReset = async (req, res) => {
   try {
     const organizerId = req.user.sub;
+    const { reason } = req.body;
 
     const existing = await PasswordResetRequest.findOne({
       organizer: organizerId,
@@ -634,12 +649,15 @@ const requestPasswordReset = async (req, res) => {
     });
 
     if (existing) {
-      return res.status(400).json({ message: 'Request already pending' });
+      return res.status(400).json({ message: 'You already have a pending password reset request. Please wait for the admin to process it.' });
     }
 
-    await PasswordResetRequest.create({ organizer: organizerId });
+    await PasswordResetRequest.create({
+      organizer: organizerId,
+      reason: reason ? reason.trim() : '',
+    });
 
-    return res.status(201).json({ message: 'Password reset request submitted.' });
+    return res.status(201).json({ message: 'Password reset request submitted. The admin will process it shortly.' });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: error.message || 'Failed to submit password reset request' });
@@ -861,6 +879,7 @@ module.exports = {
   getDashboardSummary,
   changePassword,
   requestPasswordReset,
+  getMyPasswordResetRequests,
   scanQRCode,
   getAttendanceDashboard,
   manualAttendanceOverride,

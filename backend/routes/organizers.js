@@ -11,6 +11,7 @@ const {
   getDashboardSummary,
   changePassword,
   requestPasswordReset,
+  getMyPasswordResetRequests,
   scanQRCode,
   getAttendanceDashboard,
   manualAttendanceOverride,
@@ -29,6 +30,7 @@ router.get("/events/:eventId/analytics", verifyToken, checkRole(['organizer']), 
 router.get("/events/:eventId/export-csv", verifyToken, checkRole(['organizer']), exportParticipantsCSV);
 router.patch("/registrations/:registrationId/payment-approval", verifyToken, checkRole(['organizer']), updateRegistrationPaymentApprovalStatus);
 router.post("/change-password", verifyToken, checkRole(['organizer']), changePassword);
+router.get("/password-reset-requests", verifyToken, checkRole(['organizer']), getMyPasswordResetRequests);
 router.post("/request-password-reset", verifyToken, checkRole(['organizer']), requestPasswordReset);
 
 // Attendance routes

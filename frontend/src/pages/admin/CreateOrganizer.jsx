@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import api from '../../api/axios';
 import PageContainer from '../../components/ui/PageContainer';
+import NewPasswordModal from '../../components/ui/NewPasswordModal';
 
 const CATEGORY_OPTIONS = ['Cultural', 'Technical', 'Sports', 'Management', 'Fest', 'Other'];
 
@@ -26,7 +27,7 @@ export default function CreateOrganizer() {
     setSubmitting(true);
     try {
       const { data } = await api.post('/admin/organizers', form);
-      setCredentials(data.credentials);
+      setCredentials({ ...data.credentials, organizationName: form.organizationName });
       setForm(INITIAL_FORM);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create organizer.');
@@ -38,12 +39,12 @@ export default function CreateOrganizer() {
   return (
     <PageContainer title="Create Organizer" width="narrow">
       {credentials && (
-        <div className="alert alert-success">
-          <p><strong>Organizer created successfully.</strong></p>
-          <p className="mt-1"><strong>Login Email:</strong> {credentials.email}</p>
-          <p className="mt-1"><strong>Auto-generated Password:</strong> {credentials.password}</p>
-          <p className="mt-1 text-secondary" style={{ fontSize: '0.85rem' }}>Share these credentials with the organizer. The password cannot be recovered later.</p>
-        </div>
+        <NewPasswordModal
+          email={credentials.email}
+          organizerName={credentials.organizationName || credentials.email}
+          newPassword={credentials.password}
+          onClose={() => setCredentials(null)}
+        />
       )}
 
       {error && <div className="alert alert-error">{error}</div>}

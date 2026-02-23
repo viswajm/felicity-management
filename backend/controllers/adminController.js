@@ -242,11 +242,19 @@ const getDashboardSummary = async (req, res) => {
   }
 };
 
-// Get all pending password reset requests (admin only)
+// Get password reset requests (admin only)
+// ?status=Pending|Approved|Rejected|all (default: Pending)
 const getPasswordResetRequests = async (req, res) => {
   try {
-    const requests = await PasswordResetRequest.find({ status: 'Pending' })
-      .populate('organizer', 'email role')
+    const { status = 'Pending' } = req.query;
+    const query = status && status !== 'all' ? { status } : {};
+
+    const requests = await PasswordResetRequest.find(query)
+      .populate({
+        path: 'organizer',
+        select: 'email',
+        populate: { path: 'organizerProfile', select: 'organizationName category' }
+      })
       .sort({ createdAt: -1 });
 
     return res.status(200).json({ requests });
@@ -260,13 +268,17 @@ const getPasswordResetRequests = async (req, res) => {
 const handlePasswordResetRequest = async (req, res) => {
   try {
     const { id } = req.params;
-    const { action } = req.body;
+    const { action, adminComment } = req.body;
 
     if (!['approve', 'reject'].includes(action)) {
       return res.status(400).json({ message: "action must be 'approve' or 'reject'" });
     }
 
-    const request = await PasswordResetRequest.findById(id);
+    const request = await PasswordResetRequest.findById(id).populate({
+      path: 'organizer',
+      select: 'email',
+      populate: { path: 'organizerProfile', select: 'organizationName' }
+    });
     if (!request) {
       return res.status(404).json({ message: 'Password reset request not found' });
     }
@@ -275,27 +287,31 @@ const handlePasswordResetRequest = async (req, res) => {
       return res.status(400).json({ message: 'Request has already been handled' });
     }
 
+    request.handledBy = req.user.sub;
+    request.handledAt = new Date();
+    if (adminComment && typeof adminComment === 'string') {
+      request.adminComment = adminComment.trim();
+    }
+
     if (action === 'approve') {
       const newPassword = crypto.randomBytes(8).toString('hex');
       const hashed = await bcrypt.hash(newPassword, 10);
 
-      await User.findByIdAndUpdate(request.organizer, { password: hashed });
+      await User.findByIdAndUpdate(request.organizer._id, { password: hashed });
 
       request.status = 'Approved';
-      request.handledBy = req.user.sub;
-      request.handledAt = new Date();
       await request.save();
 
       return res.status(200).json({
         message: 'Password reset approved.',
         newPassword,
+        organizerEmail: request.organizer.email,
+        organizerName: request.organizer.organizerProfile?.organizationName || request.organizer.email,
       });
     }
 
     // reject
     request.status = 'Rejected';
-    request.handledBy = req.user.sub;
-    request.handledAt = new Date();
     await request.save();
 
     return res.status(200).json({ message: 'Password reset request rejected.' });

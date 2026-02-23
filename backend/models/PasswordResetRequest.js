@@ -12,9 +12,13 @@ const passwordResetRequestSchema = new mongoose.Schema(
       enum: ['Pending', 'Approved', 'Rejected'],
       default: 'Pending',
     },
-    createdAt: {
-      type: Date,
-      default: Date.now,
+    reason: {
+      type: String,
+      default: '',
+    },
+    adminComment: {
+      type: String,
+      default: '',
     },
     handledBy: {
       type: mongoose.Schema.Types.ObjectId,

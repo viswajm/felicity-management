@@ -6,6 +6,15 @@ import PageContainer from '../../components/ui/PageContainer';
 
 const CATEGORY_OPTIONS = ['Cultural', 'Technical', 'Sports', 'Management', 'Fest', 'Other'];
 
+function formatDate(d) {
+    if (!d) return '—';
+    return new Date(d).toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric', month: 'short', day: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+    });
+}
+
 export default function OrganizerProfile() {
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -25,6 +34,18 @@ export default function OrganizerProfile() {
 
     const [resetMsg, setResetMsg] = useState('');
     const [resetErr, setResetErr] = useState('');
+    const [resetReason, setResetReason] = useState('');
+    const [resetSubmitting, setResetSubmitting] = useState(false);
+    const [resetHistory, setResetHistory] = useState([]);
+    const [historyLoading, setHistoryLoading] = useState(false);
+
+    function loadResetHistory() {
+        setHistoryLoading(true);
+        api.get('/organizers/password-reset-requests')
+            .then((res) => setResetHistory(res.data.requests || []))
+            .catch(() => {})
+            .finally(() => setHistoryLoading(false));
+    }
 
     useEffect(() => {
         api.get('/organizers/profile')
@@ -40,6 +61,8 @@ export default function OrganizerProfile() {
             .catch((err) => setError(err.response?.data?.message || 'Failed to load profile.'))
             .finally(() => setLoading(false));
     }, []);
+
+    useEffect(() => { loadResetHistory(); }, []);
 
     function handleEditClick() {
         setDraft({ organizationName, category, description, contactEmail, discordWebhook });
@@ -75,11 +98,16 @@ export default function OrganizerProfile() {
     async function handleRequestReset() {
         setResetMsg('');
         setResetErr('');
+        setResetSubmitting(true);
         try {
-            const res = await api.post('/organizers/request-password-reset');
+            const res = await api.post('/organizers/request-password-reset', { reason: resetReason.trim() });
             setResetMsg(res.data.message || 'Password reset request submitted.');
+            setResetReason('');
+            loadResetHistory();
         } catch (err) {
             setResetErr(err.response?.data?.message || 'Failed to submit request.');
+        } finally {
+            setResetSubmitting(false);
         }
     }
 
@@ -155,10 +183,68 @@ export default function OrganizerProfile() {
             <hr />
 
             <h3 className="page-subtitle">Password Reset</h3>
-            <p className="text-secondary mb-2">Organizer passwords can only be reset by an Admin. Click below to submit a request.</p>
-            <button type="button" className="btn btn-warning" onClick={handleRequestReset}>Request Password Reset</button>
+            <p className="text-secondary mb-2">Organizer passwords can only be reset by an Admin. Submit a request below, optionally explaining why you need a reset.</p>
+
+            <div className="form-group" style={{ maxWidth: '480px' }}>
+                <label className="form-label">Reason (optional)</label>
+                <textarea
+                    className="input"
+                    rows={3}
+                    placeholder="Briefly describe why you need a password reset…"
+                    value={resetReason}
+                    onChange={(e) => setResetReason(e.target.value)}
+                    style={{ resize: 'vertical' }}
+                />
+            </div>
+
+            <button
+                type="button"
+                className="btn btn-warning"
+                onClick={handleRequestReset}
+                disabled={resetSubmitting}
+            >
+                {resetSubmitting ? 'Submitting…' : 'Request Password Reset'}
+            </button>
             {resetMsg && <div className="alert alert-success mt-2">{resetMsg}</div>}
             {resetErr && <div className="alert alert-error mt-2">{resetErr}</div>}
+
+            {/* Request history */}
+            {resetHistory.length > 0 && (
+                <div style={{ marginTop: '1.5rem' }}>
+                    <h4 style={{ marginBottom: '0.5rem' }}>Your Reset Request History</h4>
+                    <div className="table-wrapper">
+                        <table className="table">
+                            <thead>
+                                <tr>
+                                    <th>Status</th>
+                                    <th>Reason</th>
+                                    <th>Admin Comment</th>
+                                    <th>Requested (UTC+5:30)</th>
+                                    <th>Handled (UTC+5:30)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {resetHistory.map((r) => (
+                                    <tr key={r._id}>
+                                        <td>
+                                            <span className={`badge ${
+                                                r.status === 'Approved' ? 'badge-success'
+                                                : r.status === 'Rejected' ? 'badge-danger'
+                                                : 'badge-warning'
+                                            }`}>{r.status}</span>
+                                        </td>
+                                        <td style={{ fontSize: '0.85rem' }}>{r.reason || <span style={{ color: '#9ca3af' }}>—</span>}</td>
+                                        <td style={{ fontSize: '0.85rem' }}>{r.adminComment || <span style={{ color: '#9ca3af' }}>—</span>}</td>
+                                        <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatDate(r.createdAt)}</td>
+                                        <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatDate(r.handledAt)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
+            {historyLoading && <p style={{ color: '#9ca3af', fontSize: '0.875rem', marginTop: '0.5rem' }}>Loading history…</p>}
         </PageContainer>
     );
 }
