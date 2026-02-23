@@ -14,7 +14,8 @@ const fs = require('fs');
 // Ensure upload directories exist
 const uploadDirs = {
   profileImages: 'uploads/profile-images',
-  eventImages: 'uploads/event-images'
+  eventImages: 'uploads/event-images',
+  paymentProofs: 'uploads/payment-proofs'
 };
 
 Object.values(uploadDirs).forEach(dir => {

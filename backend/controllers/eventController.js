@@ -343,15 +343,30 @@ const getEventById = async (req, res) => {
 
     // Check if current user has registered
     let isRegistered = false;
+    let myRegistration = null;
     if (req.user && req.user.role === 'participant') {
       const registration = await Registration.findOne({ event: id, participant: req.user.sub });
       isRegistered = !!registration;
+      if (registration) {
+        myRegistration = {
+          id: registration._id,
+          ticketId: registration.ticketId || null,
+          qrCode: registration.qrCode || null,
+          status: registration.status,
+          paymentStatus: registration.paymentStatus,
+          paymentApprovalStatus: registration.paymentApprovalStatus,
+          paymentProofUrl: registration.paymentProofUrl || null,
+          quantity: registration.quantity,
+          paymentAmount: registration.paymentAmount
+        };
+      }
     }
 
     return res.status(200).json({
       event,
       registrationCount,
-      isRegistered
+      isRegistered,
+      myRegistration
     });
   } catch (error) {
     console.error(error);

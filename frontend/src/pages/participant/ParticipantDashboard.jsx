@@ -83,6 +83,14 @@ export default function ParticipantDashboard() {
                   <strong>Status:</strong>{' '}
                   <span className={`badge ${reg.status === 'Registered' ? 'badge-success' : reg.status === 'Cancelled' ? 'badge-danger' : 'badge-info'}`}>{reg.status || '—'}</span>
                 </p>
+                {ev.eventType === 'Merchandise' && (
+                  <p className="mt-1">
+                    <strong>Payment Approval:</strong>{' '}
+                    <span className={`badge ${reg.paymentApprovalStatus === 'Approved' ? 'badge-success' : reg.paymentApprovalStatus === 'Rejected' ? 'badge-danger' : 'badge-warning'}`}>
+                      {reg.paymentApprovalStatus || 'Pending'}
+                    </span>
+                  </p>
+                )}
                 <p className="mt-1"><strong>Registered On:</strong> {formatDate(reg.registrationDate)}</p>
                 <p className="mt-1"><strong>QR:</strong></p>
                 {reg.qrCode ? (

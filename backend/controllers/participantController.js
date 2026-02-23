@@ -6,11 +6,18 @@ const Event = require("../models/Event");
 const OrganizerProfile = require("../models/Organizer");
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
+const path = require("path");
 const transporter = require("../config/email");
 const QRCode = require("qrcode");
 
 function isBlank(value) {
   return value === undefined || value === null || String(value).trim() === '';
+}
+
+function getUploadedFileUrl(req, absoluteOrRelativePath) {
+  const normalizedPath = String(absoluteOrRelativePath || '').split(path.sep).join('/');
+  if (!normalizedPath) return null;
+  return `${req.protocol}://${req.get('host')}/${normalizedPath.replace(/^\/+/, '')}`;
 }
 
 function validateAndNormalizeFormResponses(event, formResponses) {
@@ -291,7 +298,7 @@ const registerForEvent = async (req, res) => {
       }
     }
 
-    // For merchandise, check stock
+    // For merchandise, validate stock and variant
     if (event.eventType === 'Merchandise') {
       if (!event.merchandiseDetails) {
         return res.status(400).json({ message: "Merchandise details are not configured for this event." });
@@ -311,7 +318,6 @@ const registerForEvent = async (req, res) => {
         return res.status(400).json({ message: `Maximum ${purchaseLimit} items per user` });
       }
 
-      let updatedEvent = null;
       const variants = Array.isArray(event.merchandiseDetails.variants)
         ? event.merchandiseDetails.variants
         : [];
@@ -337,43 +343,14 @@ const registerForEvent = async (req, res) => {
           return res.status(400).json({ message: "Selected merchandise variant is invalid." });
         }
 
-        const stockPath = `merchandiseDetails.variants.${variantIndex}.stockQuantity`;
-
-        updatedEvent = await Event.findOneAndUpdate(
-          {
-            _id: eventId,
-            [stockPath]: { $gte: requestedQty }
-          },
-          {
-            $inc: {
-              [stockPath]: -requestedQty,
-              "merchandiseDetails.stockQuantity": -requestedQty
-            }
-          },
-          { new: true }
-        );
+        const selected = variants[variantIndex];
+        if ((selected.stockQuantity ?? 0) < requestedQty) {
+          return res.status(400).json({ message: "Insufficient stock available." });
+        }
       } else {
         if (event.merchandiseDetails.stockQuantity < requestedQty) {
           return res.status(400).json({ message: "Insufficient stock available" });
         }
-
-        // Legacy stock decrement for old merchandise records
-        updatedEvent = await Event.findOneAndUpdate(
-          {
-            _id: eventId,
-            "merchandiseDetails.stockQuantity": { $gte: requestedQty }
-          },
-          {
-            $inc: {
-              "merchandiseDetails.stockQuantity": -requestedQty
-            }
-          },
-          { new: true }
-        );
-      }
-
-      if (!updatedEvent) {
-        return res.status(400).json({ message: "Insufficient stock available." });
       }
     }
 
@@ -389,11 +366,19 @@ const registerForEvent = async (req, res) => {
     // Generate ticket ID with retry on duplicate key collision
     let registration;
     let attempts = 0;
+    const isMerchandiseEvent = event.eventType === 'Merchandise';
+    const isPaidEvent = Number(event.registrationFee || 0) > 0;
+    const shouldGenerateTicketNow = !isMerchandiseEvent || !isPaidEvent;
+
     while (attempts < 3) {
       try {
-        const ticketId = `TKT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-        const qrPayload = JSON.stringify({ ticketId, eventId, participantId: req.user.sub });
-        const qrCode = await QRCode.toDataURL(qrPayload);
+        let ticketId;
+        let qrCode;
+        if (shouldGenerateTicketNow) {
+          ticketId = `TKT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+          const qrPayload = JSON.stringify({ ticketId, eventId, participantId: req.user.sub });
+          qrCode = await QRCode.toDataURL(qrPayload);
+        }
 
         const selectedVariant = merchandiseVariant || merchandiseDetails?.variant || {};
         const requestedQty = Number(quantity ?? merchandiseDetails?.quantity ?? 1);
@@ -406,8 +391,9 @@ const registerForEvent = async (req, res) => {
           formResponses: normalizedFormResponses,
           merchandiseVariant: selectedVariant,
           quantity: requestedQty,
-          paymentStatus: event.registrationFee > 0 ? 'Pending' : 'Completed',
+          paymentStatus: isPaidEvent ? 'Pending' : 'Completed',
           paymentAmount: event.registrationFee * requestedQty,
+          paymentApprovalStatus: isMerchandiseEvent && isPaidEvent ? 'Pending' : 'Approved',
           status: 'Registered'
         });
         break; // Success
@@ -423,27 +409,26 @@ const registerForEvent = async (req, res) => {
       }
     }
 
-    // Send confirmation email (non-blocking)
-    try {
-      const participantUser = await User.findById(req.user.sub);
-      const organizerUser = await User.findById(event.organizer).populate('organizerProfile');
-      const organizerName = organizerUser?.organizerProfile?.organizationName || 'Organizer';
+    // Send confirmation email immediately only when QR is generated now
+    if (registration.qrCode && registration.ticketId) {
+      try {
+        const participantUser = await User.findById(req.user.sub);
+        const organizerUser = await User.findById(event.organizer).populate('organizerProfile');
+        const organizerName = organizerUser?.organizerProfile?.organizationName || 'Organizer';
 
-      const startDate = new Date(event.startDate).toLocaleString();
-      const endDate = new Date(event.endDate).toLocaleString();
+        const startDate = new Date(event.startDate).toLocaleString();
+        const endDate = new Date(event.endDate).toLocaleString();
 
-      const qrImgTag = registration.qrCode
-        ? `<div style="margin:16px 0;text-align:center;">
+        const qrImgTag = `<div style="margin:16px 0;text-align:center;">
             <p style="font-weight:600;margin-bottom:8px;">Your Entry QR Code</p>
             <img src="${registration.qrCode}" alt="QR Code" width="180" height="180" style="border:1px solid #ddd;border-radius:8px;"/>
             <p style="font-size:12px;color:#666;margin-top:4px;">Present this at the venue for entry</p>
-          </div>`
-        : '';
+          </div>`;
 
-      await transporter.sendMail({
-        to: participantUser.email,
-        subject: `Registration Confirmed: ${event.title}`,
-        html: `
+        await transporter.sendMail({
+          to: participantUser.email,
+          subject: `Registration Confirmed: ${event.title}`,
+          html: `
           <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #e0e0e0;border-radius:10px;overflow:hidden;">
             <div style="background:#4f46e5;padding:20px 24px;">
               <h1 style="color:#fff;margin:0;font-size:20px;">Registration Confirmed ✓</h1>
@@ -461,23 +446,76 @@ const registerForEvent = async (req, res) => {
               <p style="color:#555;font-size:13px;margin-bottom:0;">Thank you for registering. We look forward to seeing you!</p>
             </div>
           </div>`
-      });
-    } catch (emailError) {
-      console.error('Failed to send registration confirmation email:', emailError.message);
+        });
+      } catch (emailError) {
+        console.error('Failed to send registration confirmation email:', emailError.message);
+      }
     }
 
     return res.status(201).json({
       message: "Registration successful",
       registration: {
+        id: registration._id,
         ticketId: registration.ticketId,
         eventName: event.title,
         status: registration.status,
-        qrCode: registration.qrCode
+        qrCode: registration.qrCode,
+        paymentApprovalStatus: registration.paymentApprovalStatus,
+        paymentProofUrl: registration.paymentProofUrl,
+        paymentStatus: registration.paymentStatus
       }
     });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: error.message || "Registration failed" });
+  }
+};
+
+// Upload payment proof for merchandise registrations
+const uploadMerchandisePaymentProof = async (req, res) => {
+  try {
+    const { registrationId } = req.params;
+
+    if (!req.file) {
+      return res.status(400).json({ message: 'Payment proof image is required.' });
+    }
+
+    const registration = await Registration.findById(registrationId).populate('event');
+    if (!registration) {
+      return res.status(404).json({ message: 'Registration not found.' });
+    }
+
+    if (registration.participant.toString() !== req.user.sub) {
+      return res.status(403).json({ message: 'You are not authorized to upload proof for this registration.' });
+    }
+
+    if (!registration.event || registration.event.eventType !== 'Merchandise') {
+      return res.status(400).json({ message: 'Payment proof is only applicable to merchandise orders.' });
+    }
+
+    if (registration.paymentApprovalStatus === 'Approved') {
+      return res.status(400).json({ message: 'Payment already approved for this order.' });
+    }
+
+    registration.paymentProofUrl = getUploadedFileUrl(req, req.file.path);
+    registration.paymentProofUploadedAt = new Date();
+    registration.paymentApprovalStatus = 'Pending';
+    registration.paymentApprovalRemark = '';
+    registration.paymentStatus = 'Pending';
+    await registration.save();
+
+    return res.status(200).json({
+      message: 'Payment proof uploaded. Awaiting organizer approval.',
+      registration: {
+        id: registration._id,
+        paymentProofUrl: registration.paymentProofUrl,
+        paymentApprovalStatus: registration.paymentApprovalStatus,
+        paymentStatus: registration.paymentStatus
+      }
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || 'Failed to upload payment proof.' });
   }
 };
 
@@ -715,5 +753,6 @@ module.exports = {
   getOrganizerDetails,
   getOrganizersList,
   toggleFollowOrganizer,
-  changePassword
+  changePassword,
+  uploadMerchandisePaymentProof
 };

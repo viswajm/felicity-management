@@ -5,7 +5,7 @@ const registrationSchema = new mongoose.Schema({
   event: { type: mongoose.Schema.Types.ObjectId, ref: 'Event', required: true },
 
   // Ticket Information
-  ticketId: { type: String, required: true, unique: true },
+  ticketId: { type: String, unique: true, sparse: true },
   qrCode: { type: String },
 
   // Registration Details
@@ -30,6 +30,15 @@ const registrationSchema = new mongoose.Schema({
     default: 'Pending'
   },
   paymentAmount: { type: Number },
+  paymentProofUrl: { type: String },
+  paymentProofUploadedAt: { type: Date },
+  paymentApprovalStatus: {
+    type: String,
+    enum: ['Pending', 'Approved', 'Rejected'],
+    default: 'Pending'
+  },
+  paymentApprovalRemark: { type: String },
+  paymentApprovedAt: { type: Date },
 
   // Attendance Tracking (basic feature for event management)
   attended: { type: Boolean, default: false },

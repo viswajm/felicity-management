@@ -77,6 +77,11 @@ export default function EventDetail() {
   const [registering, setRegistering] = useState(false);
   const [regError, setRegError] = useState('');
   const [regSuccess, setRegSuccess] = useState('');
+  const [currentRegistration, setCurrentRegistration] = useState(null);
+  const [paymentProofFile, setPaymentProofFile] = useState(null);
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [paymentProofError, setPaymentProofError] = useState('');
+  const [paymentProofSuccess, setPaymentProofSuccess] = useState('');
 
   const [formResponses, setFormResponses] = useState({});
   const [selectedVariant, setSelectedVariant] = useState('');
@@ -91,7 +96,8 @@ export default function EventDetail() {
         if (!cancelled) {
           setEvent(res.data.event);
           setRegistrationCount(res.data.registrationCount ?? 0);
-          setIsRegistered(res.data.isRegistered ?? false);
+          setCurrentRegistration(res.data.myRegistration || null);
+          setIsRegistered(Boolean(res.data.myRegistration) || (res.data.isRegistered ?? false));
         }
       })
       .catch((err) => { if (!cancelled) setError(err.response?.data?.message || 'Failed to load event.'); })
@@ -141,14 +147,56 @@ export default function EventDetail() {
         body.quantity = qty;
         body.merchandiseDetails = { variant: variantObject || selectedVariant, quantity: qty };
       }
-      await api.post('/participants/register-event', body);
+      const registrationResponse = await api.post('/participants/register-event', body);
+      const newRegistration = registrationResponse.data?.registration || null;
       setIsRegistered(true);
       setRegistrationCount((c) => c + 1);
-      setRegSuccess('Successfully registered!');
+      setCurrentRegistration(newRegistration);
+      if (event.eventType === 'Merchandise') {
+        setRegSuccess('Order placed successfully. Upload payment proof to proceed for approval.');
+      } else {
+        setRegSuccess('Successfully registered!');
+      }
     } catch (err) {
       setRegError(err.response?.data?.message || 'Registration failed.');
     } finally {
       setRegistering(false);
+    }
+  }
+
+  async function handleUploadPaymentProof() {
+    setPaymentProofError('');
+    setPaymentProofSuccess('');
+
+    if (!currentRegistration?.id) {
+      setPaymentProofError('Registration not found. Please refresh and try again.');
+      return;
+    }
+
+    if (!paymentProofFile) {
+      setPaymentProofError('Please choose a payment proof image.');
+      return;
+    }
+
+    try {
+      setUploadingProof(true);
+      const formData = new FormData();
+      formData.append('paymentProof', paymentProofFile);
+
+      const response = await api.post(
+        `/participants/registrations/${currentRegistration.id}/payment-proof`,
+        formData,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+      );
+
+      const updatedRegistration = response.data?.registration || {};
+      setCurrentRegistration((prev) => ({ ...prev, ...updatedRegistration }));
+      setPaymentProofSuccess('Payment proof uploaded successfully. Awaiting organizer approval.');
+      setPaymentProofFile(null);
+    } catch (err) {
+      setPaymentProofError(err.response?.data?.message || 'Failed to upload payment proof.');
+    } finally {
+      setUploadingProof(false);
     }
   }
 
@@ -159,6 +207,10 @@ export default function EventDetail() {
   const deadlinePassed = event.registrationDeadline && new Date(event.registrationDeadline) < new Date();
   const limitReached = event.registrationLimit && registrationCount >= event.registrationLimit;
   const canRegister = !isRegistered && !deadlinePassed && !limitReached && event.status !== 'Completed' && event.status !== 'Cancelled';
+  const paymentApprovalStatus = currentRegistration?.paymentApprovalStatus;
+  const showPaymentProofUpload = event.eventType === 'Merchandise'
+    && isRegistered
+    && paymentApprovalStatus !== 'Approved';
   const merchandiseDetails = event.merchandiseDetails || {};
   const variants = merchandiseDetails.variants || [];
 
@@ -219,7 +271,17 @@ export default function EventDetail() {
       )}
 
       <div className="mt-3">
-        {isRegistered && <div className="alert alert-success">✓ You are registered for this event.</div>}
+        {isRegistered && (
+          <div className="alert alert-success">
+            ✓ You are registered for this event.
+            {event.eventType === 'Merchandise' && (
+              <span>
+                {' '}Payment approval status:{' '}
+                <strong>{paymentApprovalStatus || 'Pending'}</strong>
+              </span>
+            )}
+          </div>
+        )}
 
         {canRegister && (
           <div className="action-box">
@@ -332,6 +394,35 @@ export default function EventDetail() {
 
         {deadlinePassed && !isRegistered && <p className="text-muted mt-2">Registration deadline has passed.</p>}
         {limitReached && !isRegistered && <p className="text-muted mt-2">This event is full.</p>}
+        {showPaymentProofUpload && (
+          <div className="action-box mt-2">
+            <h4>Upload Payment Proof</h4>
+            {currentRegistration?.paymentProofUrl && (
+              <p className="text-secondary" style={{ marginBottom: '0.75rem' }}>
+                Existing proof uploaded. Upload a new image to replace it.
+              </p>
+            )}
+            <div className="form-group">
+              <label className="form-label">Payment Screenshot / Receipt</label>
+              <input
+                className="input"
+                type="file"
+                accept="image/*"
+                onChange={(e) => setPaymentProofFile(e.target.files?.[0] || null)}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleUploadPaymentProof}
+              disabled={uploadingProof}
+            >
+              {uploadingProof ? 'Uploading…' : 'Upload Proof'}
+            </button>
+            {paymentProofError && <div className="alert alert-error mt-2">{paymentProofError}</div>}
+            {paymentProofSuccess && <div className="alert alert-success mt-2">{paymentProofSuccess}</div>}
+          </div>
+        )}
         {regError && <div className="alert alert-error mt-2">{regError}</div>}
         {regSuccess && <div className="alert alert-success mt-2">{regSuccess}</div>}
       </div>

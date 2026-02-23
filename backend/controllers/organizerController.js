@@ -4,6 +4,9 @@ const Event = require("../models/Event");
 const Registration = require("../models/Registration");
 const PasswordResetRequest = require("../models/PasswordResetRequest");
 const bcrypt = require("bcrypt");
+const crypto = require("crypto");
+const QRCode = require("qrcode");
+const transporter = require("../config/email");
 
 // Get organizer profile
 const getProfile = async (req, res) => {
@@ -137,6 +140,10 @@ const getEventParticipants = async (req, res) => {
         ticketId: reg.ticketId,
         qrCode: reg.qrCode || null,
         paymentStatus: reg.paymentStatus,
+        paymentProofUrl: reg.paymentProofUrl || null,
+        paymentProofUploadedAt: reg.paymentProofUploadedAt || null,
+        paymentApprovalStatus: reg.paymentApprovalStatus,
+        paymentApprovalRemark: reg.paymentApprovalRemark || '',
         paymentAmount: reg.paymentAmount,
         status: reg.status,
         attended: reg.attended,
@@ -154,6 +161,264 @@ const getEventParticipants = async (req, res) => {
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: error.message || "Failed to fetch participants" });
+  }
+};
+
+// Get payment approval queue for a merchandise event
+const getMerchandisePaymentApprovals = async (req, res) => {
+  try {
+    const { eventId } = req.params;
+
+    const event = await Event.findById(eventId);
+    if (!event) {
+      return res.status(404).json({ message: 'Event not found' });
+    }
+
+    if (event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: 'You are not authorized to view payment approvals for this event' });
+    }
+
+    if (event.eventType !== 'Merchandise') {
+      return res.status(400).json({ message: 'Payment approvals are available only for merchandise events' });
+    }
+
+    const approvals = await Registration.find({
+      event: eventId,
+      paymentProofUrl: { $exists: true, $ne: '' }
+    })
+      .populate({
+        path: 'participant',
+        select: 'email',
+        populate: {
+          path: 'participantProfile',
+          select: 'firstName lastName contactNumber participantType'
+        }
+      })
+      .sort({ paymentProofUploadedAt: -1, registrationDate: -1 });
+
+    const orders = approvals.map((reg) => {
+      const profile = reg.participant?.participantProfile;
+      return {
+        id: reg._id,
+        participantName: profile ? `${profile.firstName} ${profile.lastName}` : 'Unknown',
+        email: reg.participant?.email || 'Unknown',
+        participantType: profile?.participantType || '',
+        registrationDate: reg.registrationDate,
+        paymentProofUrl: reg.paymentProofUrl,
+        paymentProofUploadedAt: reg.paymentProofUploadedAt,
+        paymentApprovalStatus: reg.paymentApprovalStatus,
+        paymentStatus: reg.paymentStatus,
+        paymentAmount: reg.paymentAmount,
+        quantity: reg.quantity,
+        merchandiseVariant: reg.merchandiseVariant,
+        ticketId: reg.ticketId || null,
+        qrCode: reg.qrCode || null,
+        status: reg.status
+      };
+    });
+
+    return res.status(200).json({ orders });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || 'Failed to fetch payment approvals' });
+  }
+};
+
+// Approve or reject payment proof for a merchandise registration
+const updatePaymentApprovalStatus = async (req, res) => {
+  try {
+    const { registrationId } = req.params;
+    const { decision, remark } = req.body;
+
+    if (!['Approved', 'Rejected'].includes(decision)) {
+      return res.status(400).json({ message: 'decision must be either Approved or Rejected' });
+    }
+
+    const registration = await Registration.findById(registrationId).populate('event participant');
+    if (!registration) {
+      return res.status(404).json({ message: 'Registration not found' });
+    }
+
+    if (!registration.event) {
+      return res.status(404).json({ message: 'Associated event not found' });
+    }
+
+    if (registration.event.organizer.toString() !== req.user.sub) {
+      return res.status(403).json({ message: 'You are not authorized to update this payment approval' });
+    }
+
+    if (registration.event.eventType !== 'Merchandise') {
+      return res.status(400).json({ message: 'Payment approval workflow is only available for merchandise orders' });
+    }
+
+    if (!registration.paymentProofUrl) {
+      return res.status(400).json({ message: 'No payment proof uploaded for this order' });
+    }
+
+    if (registration.paymentApprovalStatus === 'Approved') {
+      return res.status(400).json({ message: 'This order has already been approved' });
+    }
+
+    if (decision === 'Rejected') {
+      registration.paymentApprovalStatus = 'Rejected';
+      registration.paymentApprovalRemark = typeof remark === 'string' ? remark.trim() : '';
+      registration.paymentStatus = 'Failed';
+      registration.status = 'Rejected';
+      registration.qrCode = null;
+      registration.ticketId = undefined;
+      registration.paymentApprovedAt = null;
+      await registration.save();
+
+      return res.status(200).json({
+        message: 'Payment proof rejected',
+        registration: {
+          id: registration._id,
+          paymentApprovalStatus: registration.paymentApprovalStatus,
+          paymentStatus: registration.paymentStatus,
+          status: registration.status,
+          qrCode: registration.qrCode,
+          ticketId: registration.ticketId
+        }
+      });
+    }
+
+    const event = registration.event;
+    const requestedQty = Number(registration.quantity || 1);
+    const variants = Array.isArray(event.merchandiseDetails?.variants)
+      ? event.merchandiseDetails.variants
+      : [];
+
+    let stockUpdatedEvent = null;
+
+    if (variants.length > 0) {
+      const selectedVariant = registration.merchandiseVariant || {};
+      const selectedSize = typeof selectedVariant === 'object' ? selectedVariant.size : null;
+      const selectedColor = typeof selectedVariant === 'object' ? selectedVariant.color : null;
+      const selectedName = typeof selectedVariant === 'string' ? selectedVariant : selectedVariant?.name;
+
+      const variantIndex = variants.findIndex((variant) => {
+        if (selectedSize && selectedColor) {
+          return variant.size === selectedSize && variant.color === selectedColor;
+        }
+        const variantName = [variant.size, variant.color].filter(Boolean).join(' - ');
+        return variantName === selectedName;
+      });
+
+      if (variantIndex === -1) {
+        return res.status(400).json({ message: 'Selected merchandise variant is invalid.' });
+      }
+
+      const stockPath = `merchandiseDetails.variants.${variantIndex}.stockQuantity`;
+      stockUpdatedEvent = await Event.findOneAndUpdate(
+        {
+          _id: event._id,
+          [stockPath]: { $gte: requestedQty }
+        },
+        {
+          $inc: {
+            [stockPath]: -requestedQty,
+            'merchandiseDetails.stockQuantity': -requestedQty
+          }
+        },
+        { new: true }
+      );
+    } else {
+      stockUpdatedEvent = await Event.findOneAndUpdate(
+        {
+          _id: event._id,
+          'merchandiseDetails.stockQuantity': { $gte: requestedQty }
+        },
+        {
+          $inc: {
+            'merchandiseDetails.stockQuantity': -requestedQty
+          }
+        },
+        { new: true }
+      );
+    }
+
+    if (!stockUpdatedEvent) {
+      return res.status(400).json({ message: 'Insufficient stock available for approval.' });
+    }
+
+    let attempts = 0;
+    while (attempts < 3) {
+      try {
+        const ticketId = `TKT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+        const qrPayload = JSON.stringify({ ticketId, eventId: event._id.toString(), participantId: registration.participant._id.toString() });
+        const qrCode = await QRCode.toDataURL(qrPayload);
+
+        registration.ticketId = ticketId;
+        registration.qrCode = qrCode;
+        registration.paymentApprovalStatus = 'Approved';
+        registration.paymentApprovalRemark = typeof remark === 'string' ? remark.trim() : '';
+        registration.paymentStatus = 'Completed';
+        registration.status = 'Completed';
+        registration.paymentApprovedAt = new Date();
+        await registration.save();
+        break;
+      } catch (err) {
+        if (err.code === 11000) {
+          attempts += 1;
+          if (attempts >= 3) {
+            return res.status(500).json({ message: 'Unable to generate unique ticket for approved order.' });
+          }
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    try {
+      const organizerUser = await User.findById(event.organizer).populate('organizerProfile');
+      const organizerName = organizerUser?.organizerProfile?.organizationName || 'Organizer';
+      const startDate = new Date(event.startDate).toLocaleString();
+      const endDate = new Date(event.endDate).toLocaleString();
+
+      await transporter.sendMail({
+        to: registration.participant.email,
+        subject: `Order Approved: ${event.title}`,
+        html: `
+          <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #e0e0e0;border-radius:10px;overflow:hidden;">
+            <div style="background:#16a34a;padding:20px 24px;">
+              <h1 style="color:#fff;margin:0;font-size:20px;">Order Successful ✓</h1>
+            </div>
+            <div style="padding:24px;">
+              <p style="margin-top:0;">Hello,</p>
+              <p>Your payment has been approved for <strong>${event.title}</strong>.</p>
+              <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+                <tr><td style="padding:6px 0;color:#555;width:40%;">Ticket ID</td><td style="padding:6px 0;font-weight:600;">${registration.ticketId}</td></tr>
+                <tr><td style="padding:6px 0;color:#555;">Quantity</td><td style="padding:6px 0;">${registration.quantity || 1}</td></tr>
+                <tr><td style="padding:6px 0;color:#555;">Start Date</td><td style="padding:6px 0;">${startDate}</td></tr>
+                <tr><td style="padding:6px 0;color:#555;">End Date</td><td style="padding:6px 0;">${endDate}</td></tr>
+                <tr><td style="padding:6px 0;color:#555;">Organizer</td><td style="padding:6px 0;">${organizerName}</td></tr>
+              </table>
+              <div style="margin:16px 0;text-align:center;">
+                <p style="font-weight:600;margin-bottom:8px;">Your Ticket QR Code</p>
+                <img src="${registration.qrCode}" alt="QR Code" width="180" height="180" style="border:1px solid #ddd;border-radius:8px;"/>
+              </div>
+              <p style="color:#555;font-size:13px;margin-bottom:0;">Please carry this QR for verification.</p>
+            </div>
+          </div>`
+      });
+    } catch (emailError) {
+      console.error('Failed to send approval confirmation email:', emailError.message);
+    }
+
+    return res.status(200).json({
+      message: 'Payment proof approved and order marked successful',
+      registration: {
+        id: registration._id,
+        paymentApprovalStatus: registration.paymentApprovalStatus,
+        paymentStatus: registration.paymentStatus,
+        status: registration.status,
+        qrCode: registration.qrCode,
+        ticketId: registration.ticketId
+      }
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message || 'Failed to update payment approval status' });
   }
 };
 
@@ -372,6 +637,8 @@ module.exports = {
   getEventParticipants,
   getEventAnalytics,
   exportParticipantsCSV,
+  getMerchandisePaymentApprovals,
+  updatePaymentApprovalStatus,
   getDashboardSummary,
   changePassword,
   requestPasswordReset
