@@ -6,9 +6,23 @@ import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
 import PageContainer from '../../components/ui/PageContainer';
 
+function formatUtcPlus530DateTime(value) {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+    return new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+    }).format(date);
+}
+
 function formatDate(d) {
-    if (!d) return '—';
-    return new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    return formatUtcPlus530DateTime(d);
 }
 
 export default function OrganizerDetailView() {
@@ -48,7 +62,7 @@ export default function OrganizerDetailView() {
             ) : (
                 <div className="table-wrapper mb-3">
                     <table className="table">
-                        <thead><tr><th>Title</th><th>Type</th><th>Start Date</th></tr></thead>
+                        <thead><tr><th>Title</th><th>Type</th><th>Start Date (UTC+5:30)</th></tr></thead>
                         <tbody>
                             {upcoming.map((e) => (
                                 <tr key={e._id}>
@@ -68,7 +82,7 @@ export default function OrganizerDetailView() {
             ) : (
                 <div className="table-wrapper">
                     <table className="table">
-                        <thead><tr><th>Title</th><th>Type</th><th>Start Date</th></tr></thead>
+                        <thead><tr><th>Title</th><th>Type</th><th>Start Date (UTC+5:30)</th></tr></thead>
                         <tbody>
                             {past.map((e) => (
                                 <tr key={e._id}>

@@ -3,6 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import PageContainer from '../../components/ui/PageContainer';
 
+function localDateTimeToUTCISOString(value) {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toISOString();
+}
+
 const initialState = {
   title: '', description: '', eventType: 'Normal', eligibility: 'Open to all',
   registrationDeadline: '', startDate: '', endDate: '', registrationLimit: '', registrationFee: '', tags: '',
@@ -79,9 +86,9 @@ export default function CreateEvent() {
 
     // Frontend date validation
     const now = new Date();
-    const deadline = new Date(form.registrationDeadline);
-    const start = new Date(form.startDate);
-    const end = new Date(form.endDate);
+    const deadline = new Date(localDateTimeToUTCISOString(form.registrationDeadline));
+    const start = new Date(localDateTimeToUTCISOString(form.startDate));
+    const end = new Date(localDateTimeToUTCISOString(form.endDate));
 
     if (deadline <= now) {
       setError('Registration deadline must be in the future.');
@@ -114,7 +121,11 @@ export default function CreateEvent() {
       }));
 
       const payload = {
-        ...form, registrationLimit: Number(form.registrationLimit),
+        ...form,
+        registrationDeadline: localDateTimeToUTCISOString(form.registrationDeadline),
+        startDate: localDateTimeToUTCISOString(form.startDate),
+        endDate: localDateTimeToUTCISOString(form.endDate),
+        registrationLimit: Number(form.registrationLimit),
         registrationFee: Number(form.registrationFee),
       };
 
@@ -206,16 +217,16 @@ export default function CreateEvent() {
         </div>
 
         <div className="form-group">
-          <label className="form-label">Registration Deadline <span className="form-required">*</span></label>
+          <label className="form-label">Registration Deadline (UTC+5:30) <span className="form-required">*</span></label>
           <input className="input" type="datetime-local" name="registrationDeadline" value={form.registrationDeadline} onChange={handleChange} required />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
           <div className="form-group">
-            <label className="form-label">Start Date <span className="form-required">*</span></label>
+            <label className="form-label">Start Date (UTC+5:30) <span className="form-required">*</span></label>
             <input className="input" type="datetime-local" name="startDate" value={form.startDate} onChange={(e) => setForm((prev) => ({ ...prev, startDate: e.target.value }))} required />
           </div>
           <div className="form-group">
-            <label className="form-label">End Date <span className="form-required">*</span></label>
+            <label className="form-label">End Date (UTC+5:30) <span className="form-required">*</span></label>
             <input className="input" type="datetime-local" name="endDate" value={form.endDate} onChange={handleChange} required />
           </div>
         </div>

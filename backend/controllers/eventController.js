@@ -7,6 +7,12 @@ const jwt = require("jsonwebtoken");
 const Fuse = require("fuse.js");
 const { sendDiscordWebhook } = require('../utils/discordWebhook');
 
+function parseUTCDateInput(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 /**
  * Auto-update event statuses based on current date/time:
  *   Published  + startDate <= now  => Ongoing
@@ -105,6 +111,22 @@ const createEvent = async (req, res) => {
       return res.status(400).json({ message: `Missing required fields: ${missingFields.join(', ')}` });
     }
 
+    const parsedRegistrationDeadline = parseUTCDateInput(registrationDeadline);
+    const parsedStartDate = parseUTCDateInput(startDate);
+    const parsedEndDate = parseUTCDateInput(endDate);
+
+    if (!parsedRegistrationDeadline || !parsedStartDate || !parsedEndDate) {
+      return res.status(400).json({ message: 'Invalid date format.' });
+    }
+
+    if (parsedStartDate >= parsedEndDate) {
+      return res.status(400).json({ message: 'Event start date must be before end date.' });
+    }
+
+    if (parsedRegistrationDeadline >= parsedStartDate) {
+      return res.status(400).json({ message: 'Registration deadline must be before event start date.' });
+    }
+
     let normalizedMerchandiseDetails = {};
     if (eventType === 'Merchandise') {
       normalizedMerchandiseDetails = normalizeMerchandiseDetails(merchandiseDetails || {});
@@ -123,9 +145,9 @@ const createEvent = async (req, res) => {
       organizer: req.user.sub,
       eventType,
       eligibility,
-      registrationDeadline,
-      startDate,
-      endDate,
+      registrationDeadline: parsedRegistrationDeadline,
+      startDate: parsedStartDate,
+      endDate: parsedEndDate,
       registrationLimit,
       registrationFee,
       tags,
@@ -425,6 +447,42 @@ const updateEvent = async (req, res) => {
 
     const wasDraft = event.status === 'Draft';
     const isPublishing = updates.status === 'Published';
+
+    const parsedDateUpdates = {};
+    if (updates.registrationDeadline !== undefined) {
+      const parsed = parseUTCDateInput(updates.registrationDeadline);
+      if (!parsed) {
+        return res.status(400).json({ message: 'Invalid registration deadline date format.' });
+      }
+      parsedDateUpdates.registrationDeadline = parsed;
+    }
+    if (updates.startDate !== undefined) {
+      const parsed = parseUTCDateInput(updates.startDate);
+      if (!parsed) {
+        return res.status(400).json({ message: 'Invalid start date format.' });
+      }
+      parsedDateUpdates.startDate = parsed;
+    }
+    if (updates.endDate !== undefined) {
+      const parsed = parseUTCDateInput(updates.endDate);
+      if (!parsed) {
+        return res.status(400).json({ message: 'Invalid end date format.' });
+      }
+      parsedDateUpdates.endDate = parsed;
+    }
+
+    const nextRegistrationDeadline = parsedDateUpdates.registrationDeadline || event.registrationDeadline;
+    const nextStartDate = parsedDateUpdates.startDate || event.startDate;
+    const nextEndDate = parsedDateUpdates.endDate || event.endDate;
+
+    if (nextStartDate && nextEndDate && nextStartDate >= nextEndDate) {
+      return res.status(400).json({ message: 'Event start date must be before end date.' });
+    }
+    if (nextRegistrationDeadline && nextStartDate && nextRegistrationDeadline >= nextStartDate) {
+      return res.status(400).json({ message: 'Registration deadline must be before event start date.' });
+    }
+
+    Object.assign(updates, parsedDateUpdates);
 
     const nextEventType = updates.eventType || event.eventType;
     if (nextEventType === 'Merchandise') {

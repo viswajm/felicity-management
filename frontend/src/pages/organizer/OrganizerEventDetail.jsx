@@ -6,16 +6,23 @@ import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
 import PageContainer from '../../components/ui/PageContainer';
 
-function formatDate(d) {
-    if (!d) return '—';
-    return new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+function formatUtcPlus530DateTime(value) {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+    return new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+    }).format(date);
 }
 
-function downloadQR(qrDataUrl, ticketId) {
-    const a = document.createElement('a');
-    a.href = qrDataUrl;
-    a.download = `qr_${ticketId}.png`;
-    a.click();
+function formatDate(d) {
+    return formatUtcPlus530DateTime(d);
 }
 
 export default function OrganizerEventDetail() {
@@ -48,7 +55,7 @@ export default function OrganizerEventDetail() {
                 setAnalytics(analyticsRes.data.analytics);
                 setParticipants(partRes.data.participants || []);
 
-                if (loadedEvent?.eventType === 'Merchandise') {
+                if (Number(loadedEvent?.registrationFee || 0) > 0) {
                     api.get(`/organizers/events/${id}/payment-approvals`)
                         .then((approvalRes) => setPaymentApprovals(approvalRes.data.orders || []))
                         .catch(() => { });
@@ -71,7 +78,7 @@ export default function OrganizerEventDetail() {
     }, [search, statusFilter, attendedFilter, institutionFilter, event, id]);
 
     async function refreshPaymentApprovals() {
-        if (!event || event.eventType !== 'Merchandise') return;
+        if (!event || Number(event.registrationFee || 0) <= 0) return;
         try {
             const approvalRes = await api.get(`/organizers/events/${id}/payment-approvals`);
             setPaymentApprovals(approvalRes.data.orders || []);
@@ -124,8 +131,8 @@ export default function OrganizerEventDetail() {
                 <p><strong>Type:</strong> <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
                     {' · '}<strong>Status:</strong> <span className={`badge ${event.status === 'Published' ? 'badge-success' : 'badge-info'}`}>{event.status}</span></p>
                 <p className="mt-1"><strong>Eligibility:</strong> {event.eligibility}</p>
-                <p className="mt-1"><strong>Dates:</strong> {formatDate(event.startDate)} — {formatDate(event.endDate)}</p>
-                <p className="mt-1"><strong>Registration Deadline:</strong> {formatDate(event.registrationDeadline)}</p>
+                <p className="mt-1"><strong>Dates (UTC+5:30):</strong> {formatDate(event.startDate)} — {formatDate(event.endDate)}</p>
+                <p className="mt-1"><strong>Registration Deadline (UTC+5:30):</strong> {formatDate(event.registrationDeadline)}</p>
                 <p className="mt-1"><strong>Fee:</strong> ₹{event.registrationFee ?? 0}</p>
             </div>
 
@@ -150,7 +157,7 @@ export default function OrganizerEventDetail() {
                 >
                     Participants ({participants.length})
                 </button>
-                {event.eventType === 'Merchandise' && (
+                {Number(event.registrationFee || 0) > 0 && (
                     <button
                         type="button"
                         onClick={() => setActiveTab('payments')}
@@ -201,7 +208,6 @@ export default function OrganizerEventDetail() {
                                         <th>Payment</th>
                                         <th>Status</th>
                                         <th>Attended</th>
-                                        <th>QR Code</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -221,21 +227,6 @@ export default function OrganizerEventDetail() {
                                             <td><span className={`badge ${p.paymentStatus === 'Completed' ? 'badge-success' : p.paymentStatus === 'Failed' ? 'badge-danger' : 'badge-warning'}`}>{p.paymentStatus}</span></td>
                                             <td><span className={`badge ${p.status === 'Registered' ? 'badge-success' : p.status === 'Cancelled' || p.status === 'Rejected' ? 'badge-danger' : 'badge-info'}`}>{p.status}</span></td>
                                             <td>{p.attended ? <span className="text-success">✓ Yes</span> : 'No'}</td>
-                                            <td>
-                                                {p.qrCode ? (
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                                        <img src={p.qrCode} alt="QR" width={40} height={40} style={{ borderRadius: 4 }} />
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-outline"
-                                                            onClick={() => downloadQR(p.qrCode, p.ticketId)}
-                                                            title="Download QR"
-                                                        >
-                                                            ↓
-                                                        </button>
-                                                    </div>
-                                                ) : '—'}
-                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -245,9 +236,9 @@ export default function OrganizerEventDetail() {
                 </>
             )}
 
-            {activeTab === 'payments' && event.eventType === 'Merchandise' && (
+            {activeTab === 'payments' && Number(event.registrationFee || 0) > 0 && (
                 <>
-                    <h3 className="page-subtitle">Merchandise Payment Approvals</h3>
+                    <h3 className="page-subtitle">Payment Approvals</h3>
                     {paymentApprovals.length === 0 ? (
                         <EmptyState message="No payment proofs uploaded yet." icon="💳" />
                     ) : (

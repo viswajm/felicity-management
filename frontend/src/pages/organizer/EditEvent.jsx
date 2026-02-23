@@ -5,12 +5,28 @@ import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import PageContainer from '../../components/ui/PageContainer';
 
-const DRAFT_ONLY = ['title', 'eventType', 'eligibility', 'startDate', 'endDate', 'registrationFee'];
-
-function toDatetimeLocal(iso) {
-  if (!iso) return '';
-  return iso.slice(0, 16);
+function localDateTimeToUTCISOString(value) {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toISOString();
 }
+
+function utcToUtcPlus530LocalInput(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const istDate = new Date(date.getTime() + 330 * 60 * 1000);
+  const y = istDate.getUTCFullYear();
+  const m = String(istDate.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(istDate.getUTCDate()).padStart(2, '0');
+  const hh = String(istDate.getUTCHours()).padStart(2, '0');
+  const mm = String(istDate.getUTCMinutes()).padStart(2, '0');
+  return `${y}-${m}-${d}T${hh}:${mm}`;
+}
+
+const DRAFT_ONLY = ['title', 'eventType', 'eligibility', 'startDate', 'endDate', 'registrationFee'];
 
 function newField() { return { label: '', fieldType: 'text', required: false, options: '' }; }
 function newVariant() { return { size: '', color: '', stockQuantity: '' }; }
@@ -55,8 +71,8 @@ export default function EditEvent() {
         setRegistrationCount(res.data.registrationCount ?? 0);
         setForm({
           title: e.title || '', description: e.description || '', eventType: e.eventType || 'Normal',
-          eligibility: e.eligibility || 'Open to all', registrationDeadline: toDatetimeLocal(e.registrationDeadline),
-          startDate: toDatetimeLocal(e.startDate), endDate: toDatetimeLocal(e.endDate),
+          eligibility: e.eligibility || 'Open to all', registrationDeadline: utcToUtcPlus530LocalInput(e.registrationDeadline),
+          startDate: utcToUtcPlus530LocalInput(e.startDate), endDate: utcToUtcPlus530LocalInput(e.endDate),
           registrationLimit: e.registrationLimit ?? '', registrationFee: e.registrationFee ?? '',
         });
         // Load custom form fields
@@ -144,6 +160,9 @@ export default function EditEvent() {
     try {
       const payload = {
         ...form,
+        registrationDeadline: localDateTimeToUTCISOString(form.registrationDeadline),
+        startDate: localDateTimeToUTCISOString(form.startDate),
+        endDate: localDateTimeToUTCISOString(form.endDate),
         registrationLimit: Number(form.registrationLimit),
         registrationFee: Number(form.registrationFee),
       };
@@ -276,18 +295,18 @@ export default function EditEvent() {
         </div>
 
         <div className="form-group">
-          <label className="form-label">Registration Deadline</label>
+          <label className="form-label">Registration Deadline (UTC+5:30)</label>
           <input className="input" type="datetime-local" name="registrationDeadline" value={form.registrationDeadline}
             onChange={handleChange} disabled={isDisabled('registrationDeadline')} required />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
           <div className="form-group">
-            <label className="form-label">Start Date</label>
+            <label className="form-label">Start Date (UTC+5:30)</label>
             <input className="input" type="datetime-local" name="startDate" value={form.startDate}
               onChange={handleChange} disabled={isDisabled('startDate')} required />
           </div>
           <div className="form-group">
-            <label className="form-label">End Date</label>
+            <label className="form-label">End Date (UTC+5:30)</label>
             <input className="input" type="datetime-local" name="endDate" value={form.endDate}
               onChange={handleChange} disabled={isDisabled('endDate')} required />
           </div>

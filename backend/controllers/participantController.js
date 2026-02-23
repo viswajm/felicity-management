@@ -10,6 +10,20 @@ const path = require("path");
 const transporter = require("../config/email");
 const QRCode = require("qrcode");
 
+function formatUtcPlus530(dateValue) {
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+}
+
 function isBlank(value) {
   return value === undefined || value === null || String(value).trim() === '';
 }
@@ -366,9 +380,8 @@ const registerForEvent = async (req, res) => {
     // Generate ticket ID with retry on duplicate key collision
     let registration;
     let attempts = 0;
-    const isMerchandiseEvent = event.eventType === 'Merchandise';
     const isPaidEvent = Number(event.registrationFee || 0) > 0;
-    const shouldGenerateTicketNow = !isMerchandiseEvent || !isPaidEvent;
+    const shouldGenerateTicketNow = !isPaidEvent;
 
     while (attempts < 3) {
       try {
@@ -393,7 +406,7 @@ const registerForEvent = async (req, res) => {
           quantity: requestedQty,
           paymentStatus: isPaidEvent ? 'Pending' : 'Completed',
           paymentAmount: event.registrationFee * requestedQty,
-          paymentApprovalStatus: isMerchandiseEvent && isPaidEvent ? 'Pending' : 'Approved',
+          paymentApprovalStatus: isPaidEvent ? 'Pending' : 'Approved',
           status: 'Registered'
         });
         break; // Success
@@ -416,8 +429,8 @@ const registerForEvent = async (req, res) => {
         const organizerUser = await User.findById(event.organizer).populate('organizerProfile');
         const organizerName = organizerUser?.organizerProfile?.organizationName || 'Organizer';
 
-        const startDate = new Date(event.startDate).toLocaleString();
-        const endDate = new Date(event.endDate).toLocaleString();
+        const startDate = formatUtcPlus530(event.startDate);
+        const endDate = formatUtcPlus530(event.endDate);
 
         const qrImgTag = `<div style="margin:16px 0;text-align:center;">
             <p style="font-weight:600;margin-bottom:8px;">Your Entry QR Code</p>
@@ -438,8 +451,8 @@ const registerForEvent = async (req, res) => {
               <p>Your registration for <strong>${event.title}</strong> has been confirmed.</p>
               <table style="width:100%;border-collapse:collapse;margin:16px 0;">
                 <tr><td style="padding:6px 0;color:#555;width:40%;">Ticket ID</td><td style="padding:6px 0;font-weight:600;">${registration.ticketId}</td></tr>
-                <tr><td style="padding:6px 0;color:#555;">Start Date</td><td style="padding:6px 0;">${startDate}</td></tr>
-                <tr><td style="padding:6px 0;color:#555;">End Date</td><td style="padding:6px 0;">${endDate}</td></tr>
+                <tr><td style="padding:6px 0;color:#555;">Start Date (UTC+5:30)</td><td style="padding:6px 0;">${startDate}</td></tr>
+                <tr><td style="padding:6px 0;color:#555;">End Date (UTC+5:30)</td><td style="padding:6px 0;">${endDate}</td></tr>
                 <tr><td style="padding:6px 0;color:#555;">Organizer</td><td style="padding:6px 0;">${organizerName}</td></tr>
               </table>
               ${qrImgTag}
@@ -489,8 +502,8 @@ const uploadMerchandisePaymentProof = async (req, res) => {
       return res.status(403).json({ message: 'You are not authorized to upload proof for this registration.' });
     }
 
-    if (!registration.event || registration.event.eventType !== 'Merchandise') {
-      return res.status(400).json({ message: 'Payment proof is only applicable to merchandise orders.' });
+    if (!registration.event || Number(registration.event.registrationFee || 0) <= 0) {
+      return res.status(400).json({ message: 'Payment proof is only applicable to paid orders.' });
     }
 
     if (registration.paymentApprovalStatus === 'Approved') {

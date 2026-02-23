@@ -8,6 +8,20 @@ const crypto = require("crypto");
 const QRCode = require("qrcode");
 const transporter = require("../config/email");
 
+function formatUtcPlus530(dateValue) {
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+}
+
 // Get organizer profile
 const getProfile = async (req, res) => {
   try {
@@ -138,7 +152,6 @@ const getEventParticipants = async (req, res) => {
         participantType: profile?.participantType || '',
         registrationDate: reg.registrationDate,
         ticketId: reg.ticketId,
-        qrCode: reg.qrCode || null,
         paymentStatus: reg.paymentStatus,
         paymentProofUrl: reg.paymentProofUrl || null,
         paymentProofUploadedAt: reg.paymentProofUploadedAt || null,
@@ -164,8 +177,8 @@ const getEventParticipants = async (req, res) => {
   }
 };
 
-// Get payment approval queue for a merchandise event
-const getMerchandisePaymentApprovals = async (req, res) => {
+// Get payment approval queue for a paid event
+const getEventPaymentApprovals = async (req, res) => {
   try {
     const { eventId } = req.params;
 
@@ -178,13 +191,14 @@ const getMerchandisePaymentApprovals = async (req, res) => {
       return res.status(403).json({ message: 'You are not authorized to view payment approvals for this event' });
     }
 
-    if (event.eventType !== 'Merchandise') {
-      return res.status(400).json({ message: 'Payment approvals are available only for merchandise events' });
+    if (Number(event.registrationFee || 0) <= 0) {
+      return res.status(400).json({ message: 'Payment approvals are available only for paid events' });
     }
 
     const approvals = await Registration.find({
       event: eventId,
-      paymentProofUrl: { $exists: true, $ne: '' }
+      paymentProofUrl: { $exists: true, $ne: '' },
+      paymentApprovalStatus: 'Pending'
     })
       .populate({
         path: 'participant',
@@ -211,8 +225,6 @@ const getMerchandisePaymentApprovals = async (req, res) => {
         paymentAmount: reg.paymentAmount,
         quantity: reg.quantity,
         merchandiseVariant: reg.merchandiseVariant,
-        ticketId: reg.ticketId || null,
-        qrCode: reg.qrCode || null,
         status: reg.status
       };
     });
@@ -224,8 +236,8 @@ const getMerchandisePaymentApprovals = async (req, res) => {
   }
 };
 
-// Approve or reject payment proof for a merchandise registration
-const updatePaymentApprovalStatus = async (req, res) => {
+// Approve or reject payment proof for a paid registration
+const updateRegistrationPaymentApprovalStatus = async (req, res) => {
   try {
     const { registrationId } = req.params;
     const { decision, remark } = req.body;
@@ -247,8 +259,8 @@ const updatePaymentApprovalStatus = async (req, res) => {
       return res.status(403).json({ message: 'You are not authorized to update this payment approval' });
     }
 
-    if (registration.event.eventType !== 'Merchandise') {
-      return res.status(400).json({ message: 'Payment approval workflow is only available for merchandise orders' });
+    if (Number(registration.event.registrationFee || 0) <= 0) {
+      return res.status(400).json({ message: 'Payment approval workflow is only available for paid orders' });
     }
 
     if (!registration.paymentProofUrl) {
@@ -283,62 +295,65 @@ const updatePaymentApprovalStatus = async (req, res) => {
     }
 
     const event = registration.event;
-    const requestedQty = Number(registration.quantity || 1);
-    const variants = Array.isArray(event.merchandiseDetails?.variants)
-      ? event.merchandiseDetails.variants
-      : [];
 
-    let stockUpdatedEvent = null;
+    if (event.eventType === 'Merchandise') {
+      const requestedQty = Number(registration.quantity || 1);
+      const variants = Array.isArray(event.merchandiseDetails?.variants)
+        ? event.merchandiseDetails.variants
+        : [];
 
-    if (variants.length > 0) {
-      const selectedVariant = registration.merchandiseVariant || {};
-      const selectedSize = typeof selectedVariant === 'object' ? selectedVariant.size : null;
-      const selectedColor = typeof selectedVariant === 'object' ? selectedVariant.color : null;
-      const selectedName = typeof selectedVariant === 'string' ? selectedVariant : selectedVariant?.name;
+      let stockUpdatedEvent = null;
 
-      const variantIndex = variants.findIndex((variant) => {
-        if (selectedSize && selectedColor) {
-          return variant.size === selectedSize && variant.color === selectedColor;
+      if (variants.length > 0) {
+        const selectedVariant = registration.merchandiseVariant || {};
+        const selectedSize = typeof selectedVariant === 'object' ? selectedVariant.size : null;
+        const selectedColor = typeof selectedVariant === 'object' ? selectedVariant.color : null;
+        const selectedName = typeof selectedVariant === 'string' ? selectedVariant : selectedVariant?.name;
+
+        const variantIndex = variants.findIndex((variant) => {
+          if (selectedSize && selectedColor) {
+            return variant.size === selectedSize && variant.color === selectedColor;
+          }
+          const variantName = [variant.size, variant.color].filter(Boolean).join(' - ');
+          return variantName === selectedName;
+        });
+
+        if (variantIndex === -1) {
+          return res.status(400).json({ message: 'Selected merchandise variant is invalid.' });
         }
-        const variantName = [variant.size, variant.color].filter(Boolean).join(' - ');
-        return variantName === selectedName;
-      });
 
-      if (variantIndex === -1) {
-        return res.status(400).json({ message: 'Selected merchandise variant is invalid.' });
+        const stockPath = `merchandiseDetails.variants.${variantIndex}.stockQuantity`;
+        stockUpdatedEvent = await Event.findOneAndUpdate(
+          {
+            _id: event._id,
+            [stockPath]: { $gte: requestedQty }
+          },
+          {
+            $inc: {
+              [stockPath]: -requestedQty,
+              'merchandiseDetails.stockQuantity': -requestedQty
+            }
+          },
+          { new: true }
+        );
+      } else {
+        stockUpdatedEvent = await Event.findOneAndUpdate(
+          {
+            _id: event._id,
+            'merchandiseDetails.stockQuantity': { $gte: requestedQty }
+          },
+          {
+            $inc: {
+              'merchandiseDetails.stockQuantity': -requestedQty
+            }
+          },
+          { new: true }
+        );
       }
 
-      const stockPath = `merchandiseDetails.variants.${variantIndex}.stockQuantity`;
-      stockUpdatedEvent = await Event.findOneAndUpdate(
-        {
-          _id: event._id,
-          [stockPath]: { $gte: requestedQty }
-        },
-        {
-          $inc: {
-            [stockPath]: -requestedQty,
-            'merchandiseDetails.stockQuantity': -requestedQty
-          }
-        },
-        { new: true }
-      );
-    } else {
-      stockUpdatedEvent = await Event.findOneAndUpdate(
-        {
-          _id: event._id,
-          'merchandiseDetails.stockQuantity': { $gte: requestedQty }
-        },
-        {
-          $inc: {
-            'merchandiseDetails.stockQuantity': -requestedQty
-          }
-        },
-        { new: true }
-      );
-    }
-
-    if (!stockUpdatedEvent) {
-      return res.status(400).json({ message: 'Insufficient stock available for approval.' });
+      if (!stockUpdatedEvent) {
+        return res.status(400).json({ message: 'Insufficient stock available for approval.' });
+      }
     }
 
     let attempts = 0;
@@ -372,8 +387,8 @@ const updatePaymentApprovalStatus = async (req, res) => {
     try {
       const organizerUser = await User.findById(event.organizer).populate('organizerProfile');
       const organizerName = organizerUser?.organizerProfile?.organizationName || 'Organizer';
-      const startDate = new Date(event.startDate).toLocaleString();
-      const endDate = new Date(event.endDate).toLocaleString();
+      const startDate = formatUtcPlus530(event.startDate);
+      const endDate = formatUtcPlus530(event.endDate);
 
       await transporter.sendMail({
         to: registration.participant.email,
@@ -389,8 +404,8 @@ const updatePaymentApprovalStatus = async (req, res) => {
               <table style="width:100%;border-collapse:collapse;margin:16px 0;">
                 <tr><td style="padding:6px 0;color:#555;width:40%;">Ticket ID</td><td style="padding:6px 0;font-weight:600;">${registration.ticketId}</td></tr>
                 <tr><td style="padding:6px 0;color:#555;">Quantity</td><td style="padding:6px 0;">${registration.quantity || 1}</td></tr>
-                <tr><td style="padding:6px 0;color:#555;">Start Date</td><td style="padding:6px 0;">${startDate}</td></tr>
-                <tr><td style="padding:6px 0;color:#555;">End Date</td><td style="padding:6px 0;">${endDate}</td></tr>
+                <tr><td style="padding:6px 0;color:#555;">Start Date (UTC+5:30)</td><td style="padding:6px 0;">${startDate}</td></tr>
+                <tr><td style="padding:6px 0;color:#555;">End Date (UTC+5:30)</td><td style="padding:6px 0;">${endDate}</td></tr>
                 <tr><td style="padding:6px 0;color:#555;">Organizer</td><td style="padding:6px 0;">${organizerName}</td></tr>
               </table>
               <div style="margin:16px 0;text-align:center;">
@@ -637,8 +652,8 @@ module.exports = {
   getEventParticipants,
   getEventAnalytics,
   exportParticipantsCSV,
-  getMerchandisePaymentApprovals,
-  updatePaymentApprovalStatus,
+  getEventPaymentApprovals,
+  updateRegistrationPaymentApprovalStatus,
   getDashboardSummary,
   changePassword,
   requestPasswordReset

@@ -8,11 +8,23 @@ import EmptyState from '../../components/ui/EmptyState';
 import PageContainer from '../../components/ui/PageContainer';
 import Card from '../../components/ui/Card';
 
+function formatUtcPlus530DateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+}
+
 function formatDate(dateStr) {
-  if (!dateStr) return '—';
-  return new Date(dateStr).toLocaleDateString(undefined, {
-    year: 'numeric', month: 'short', day: 'numeric',
-  });
+  return formatUtcPlus530DateTime(dateStr);
 }
 
 function getOrganizerName(organizer) {
@@ -91,7 +103,7 @@ export default function ParticipantDashboard() {
                     </span>
                   </p>
                 )}
-                <p className="mt-1"><strong>Registered On:</strong> {formatDate(reg.registrationDate)}</p>
+                <p className="mt-1"><strong>Registered On (UTC+5:30):</strong> {formatDate(reg.registrationDate)}</p>
                 <p className="mt-1"><strong>QR:</strong></p>
                 {reg.qrCode ? (
                   <img src={reg.qrCode} alt="QR" width={64} height={64} />

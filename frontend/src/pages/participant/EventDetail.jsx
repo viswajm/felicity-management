@@ -5,11 +5,23 @@ import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import PageContainer from '../../components/ui/PageContainer';
 
+function formatUtcPlus530DateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+}
+
 function formatDate(dateStr) {
-  if (!dateStr) return '—';
-  return new Date(dateStr).toLocaleDateString(undefined, {
-    year: 'numeric', month: 'short', day: 'numeric',
-  });
+  return formatUtcPlus530DateTime(dateStr);
 }
 
 function getOrganizerName(organizer) {
@@ -152,8 +164,8 @@ export default function EventDetail() {
       setIsRegistered(true);
       setRegistrationCount((c) => c + 1);
       setCurrentRegistration(newRegistration);
-      if (event.eventType === 'Merchandise') {
-        setRegSuccess('Order placed successfully. Upload payment proof to proceed for approval.');
+      if (Number(event.registrationFee || 0) > 0) {
+        setRegSuccess('Registration submitted. Upload payment proof to proceed for approval.');
       } else {
         setRegSuccess('Successfully registered!');
       }
@@ -206,9 +218,10 @@ export default function EventDetail() {
 
   const deadlinePassed = event.registrationDeadline && new Date(event.registrationDeadline) < new Date();
   const limitReached = event.registrationLimit && registrationCount >= event.registrationLimit;
+  const isPaidEvent = Number(event.registrationFee || 0) > 0;
   const canRegister = !isRegistered && !deadlinePassed && !limitReached && event.status !== 'Completed' && event.status !== 'Cancelled';
   const paymentApprovalStatus = currentRegistration?.paymentApprovalStatus;
-  const showPaymentProofUpload = event.eventType === 'Merchandise'
+  const showPaymentProofUpload = isPaidEvent
     && isRegistered
     && paymentApprovalStatus !== 'Approved';
   const merchandiseDetails = event.merchandiseDetails || {};
@@ -228,9 +241,9 @@ export default function EventDetail() {
       <table className="detail-table">
         <tbody>
           <tr><td className="detail-label">Organizer</td><td className="detail-value">{getOrganizerName(event.organizer)}</td></tr>
-          <tr><td className="detail-label">Start Date</td><td className="detail-value">{formatDate(event.startDate)}</td></tr>
-          <tr><td className="detail-label">End Date</td><td className="detail-value">{formatDate(event.endDate)}</td></tr>
-          <tr><td className="detail-label">Registration Deadline</td><td className="detail-value">{formatDate(event.registrationDeadline)}</td></tr>
+          <tr><td className="detail-label">Start Date (UTC+5:30)</td><td className="detail-value">{formatDate(event.startDate)}</td></tr>
+          <tr><td className="detail-label">End Date (UTC+5:30)</td><td className="detail-value">{formatDate(event.endDate)}</td></tr>
+          <tr><td className="detail-label">Registration Deadline (UTC+5:30)</td><td className="detail-value">{formatDate(event.registrationDeadline)}</td></tr>
           <tr><td className="detail-label">Registration Fee</td><td className="detail-value">{event.registrationFee != null ? `₹${event.registrationFee}` : '—'}</td></tr>
           <tr><td className="detail-label">Eligibility</td><td className="detail-value">{event.eligibility || '—'}</td></tr>
           <tr><td className="detail-label">Tags</td><td className="detail-value">{(event.tags || []).join(', ') || '—'}</td></tr>
@@ -274,7 +287,7 @@ export default function EventDetail() {
         {isRegistered && (
           <div className="alert alert-success">
             ✓ You are registered for this event.
-            {event.eventType === 'Merchandise' && (
+            {isPaidEvent && (
               <span>
                 {' '}Payment approval status:{' '}
                 <strong>{paymentApprovalStatus || 'Pending'}</strong>

@@ -8,11 +8,16 @@ import EmptyState from '../../components/ui/EmptyState';
 import PageContainer from '../../components/ui/PageContainer';
 import Card from '../../components/ui/Card';
 
-function formatDate(dateStr) {
-  if (!dateStr) return '—';
-  return new Date(dateStr).toLocaleDateString(undefined, {
-    year: 'numeric', month: 'short', day: 'numeric',
-  });
+function formatUtcPlus530Date(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
 }
 
 function getOrganizerName(organizer) {
@@ -145,7 +150,7 @@ export default function BrowseEvents() {
                 <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
               </div>
               <p className="mt-1"><strong>Organizer:</strong> {getOrganizerName(event.organizer)}</p>
-              <p className="mt-1"><strong>Start Date:</strong> {formatDate(event.startDate)}</p>
+              <p className="mt-1"><strong>Start Date (UTC+5:30):</strong> {formatUtcPlus530Date(event.startDate)}</p>
               <p className="mt-1"><strong>Tags:</strong> {(event.tags || []).join(', ') || '—'}</p>
             </Card>
           ))}

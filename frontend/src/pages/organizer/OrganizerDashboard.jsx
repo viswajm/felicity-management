@@ -8,9 +8,23 @@ import EmptyState from '../../components/ui/EmptyState';
 import PageContainer from '../../components/ui/PageContainer';
 import Card from '../../components/ui/Card';
 
+function formatUtcPlus530DateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+}
+
 function formatDate(d) {
-  if (!d) return '—';
-  return new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatUtcPlus530DateTime(d);
 }
 
 export default function OrganizerDashboard() {
@@ -69,8 +83,8 @@ export default function OrganizerDashboard() {
                     <strong>{event.title}</strong>
                     <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
                   </div>
-                  <p className="mt-1"><strong>Start Date:</strong> {formatDate(event.startDate)}</p>
-                  <p className="mt-1"><strong>Deadline:</strong> {formatDate(event.registrationDeadline)}</p>
+                  <p className="mt-1"><strong>Start Date (UTC+5:30):</strong> {formatDate(event.startDate)}</p>
+                  <p className="mt-1"><strong>Deadline (UTC+5:30):</strong> {formatDate(event.registrationDeadline)}</p>
                   <p className="mt-1">
                     <strong>Status:</strong>{' '}
                     <span className={`badge ${event.status === 'Published' ? 'badge-success' : event.status === 'Draft' ? 'badge-info' : 'badge-warning'}`}>{event.status}</span>
