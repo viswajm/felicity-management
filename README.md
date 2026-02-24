@@ -261,7 +261,8 @@ EMAIL_PORT=587
 EMAIL_USER=your@gmail.com
 EMAIL_PASSWORD=your_app_password
 
-# Frontend URL (for Discord webhook event links)
+# Frontend URL — used for CORS (Express + Socket.IO) and Discord webhook event links
+# In production, set this to your deployed frontend URL, e.g. https://felicity.example.com
 FRONTEND_URL=http://localhost:5173
 ```
 
