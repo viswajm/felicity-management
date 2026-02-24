@@ -2,12 +2,26 @@ const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 const path = require("path");
+const http = require("http");
+const { Server } = require("socket.io");
 const { connectDb } = require("./db");
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+// Create HTTP server and Socket.IO instance
+const server = http.createServer(app);
+const io = new Server(server, {
+	cors: {
+		origin: "*",
+		methods: ["GET", "POST"]
+	}
+});
+
+// Make io accessible to controllers via req.app.get('io')
+app.set('io', io);
 
 app.use(cors());
 app.use(express.json());
@@ -32,10 +46,25 @@ app.use("/participants", require("./routes/participants"));	// Participant-speci
 app.use("/organizers", require("./routes/organizers"));	// Organizer-specific routes
 app.use("/admin", require("./routes/admin"));	// Admin-specific routes
 
+// Socket.IO connection handling for real-time forum
+io.on('connection', (socket) => {
+	socket.on('join-event-forum', (eventId) => {
+		socket.join(`event-forum-${eventId}`);
+	});
+
+	socket.on('leave-event-forum', (eventId) => {
+		socket.leave(`event-forum-${eventId}`);
+	});
+
+	socket.on('disconnect', () => {
+		// Cleanup handled automatically by Socket.IO
+	});
+});
+
 const startServer = async () => {
 	await connectDb();
 
-	app.listen(PORT, () => {
+	server.listen(PORT, () => {
 		console.log(`🚀 Server running on port ${PORT}`);
 	});
 };

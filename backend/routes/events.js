@@ -26,4 +26,7 @@ router.patch("/:id", verifyToken, checkRole(['organizer']), updateEvent);
 router.delete("/:id", verifyToken, checkRole(['organizer']), deleteEvent);
 router.post("/:id/publish", verifyToken, checkRole(['organizer']), publishEvent);
 
+// Forum routes (nested under /events/:eventId/forum)
+router.use("/:eventId/forum", require("./forum"));
+
 module.exports = router;

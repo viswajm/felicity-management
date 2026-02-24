@@ -6,6 +6,7 @@ import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
 import PageContainer from '../../components/ui/PageContainer';
 import AttendanceTab from './AttendanceTab';
+import DiscussionForum from '../../components/DiscussionForum';
 
 function formatUtcPlus530DateTime(value) {
     if (!value) return '—';
@@ -174,6 +175,13 @@ export default function OrganizerEventDetail() {
                 >
                     📷 Attendance
                 </button>
+                <button
+                    type="button"
+                    onClick={() => setActiveTab('forum')}
+                    className={`tab${activeTab === 'forum' ? ' active' : ''}`}
+                >
+                    💬 Discussion
+                </button>
             </div>
 
             {activeTab === 'participants' && (
@@ -246,6 +254,14 @@ export default function OrganizerEventDetail() {
 
             {activeTab === 'attendance' && (
                 <AttendanceTab eventId={id} />
+            )}
+
+            {activeTab === 'forum' && (
+                <DiscussionForum
+                    eventId={id}
+                    isOrganizer={true}
+                    isRegistered={true}
+                />
             )}
 
             {activeTab === 'payments' && Number(event.registrationFee || 0) > 0 && (

@@ -4,6 +4,7 @@ import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import PageContainer from '../../components/ui/PageContainer';
+import DiscussionForum from '../../components/DiscussionForum';
 import { downloadICS, googleCalendarUrl, outlookCalendarUrl } from '../../utils/calendar';
 
 function formatUtcPlus530DateTime(value) {
@@ -472,6 +473,17 @@ export default function EventDetail() {
         {regError && <div className="alert alert-error mt-2">{regError}</div>}
         {regSuccess && <div className="alert alert-success mt-2">{regSuccess}</div>}
       </div>
+
+      {/* Discussion Forum */}
+      {event.status !== 'Draft' && (
+        <div className="mt-3">
+          <DiscussionForum
+            eventId={id}
+            isOrganizer={false}
+            isRegistered={isRegistered}
+          />
+        </div>
+      )}
     </PageContainer>
   );
 }
