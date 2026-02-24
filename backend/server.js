@@ -46,6 +46,14 @@ app.use("/participants", require("./routes/participants"));	// Participant-speci
 app.use("/organizers", require("./routes/organizers"));	// Organizer-specific routes
 app.use("/admin", require("./routes/admin"));	// Admin-specific routes
 
+// Serve frontend build in production (when frontend is bundled with backend)
+if (process.env.NODE_ENV === 'production') {
+	app.use(express.static(path.join(__dirname, '../frontend/dist')));
+	app.get('*', (req, res) => {
+		res.sendFile(path.join(__dirname, '../frontend/dist/index.html'));
+	});
+}
+
 // Socket.IO connection handling for real-time forum
 io.on('connection', (socket) => {
 	socket.on('join-event-forum', (eventId) => {
