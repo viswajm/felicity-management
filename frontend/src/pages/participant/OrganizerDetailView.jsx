@@ -30,19 +30,38 @@ export default function OrganizerDetailView() {
     const [organizer, setOrganizer] = useState(null);
     const [upcoming, setUpcoming] = useState([]);
     const [past, setPast] = useState([]);
+    const [isFollowing, setIsFollowing] = useState(false);
+    const [followLoading, setFollowLoading] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
     useEffect(() => {
-        api.get(`/participants/organizers/${id}`)
-            .then((res) => {
-                setOrganizer(res.data.organizer);
-                setUpcoming(res.data.upcomingEvents || []);
-                setPast(res.data.pastEvents || []);
+        Promise.all([
+            api.get(`/participants/organizers/${id}`),
+            api.get('/participants/profile'),
+        ])
+            .then(([orgRes, profileRes]) => {
+                setOrganizer(orgRes.data.organizer);
+                setUpcoming(orgRes.data.upcomingEvents || []);
+                setPast(orgRes.data.pastEvents || []);
+                const followed = (profileRes.data?.user?.followedClubs || []).map(String);
+                setIsFollowing(followed.includes(String(id)));
             })
             .catch((err) => setError(err.response?.data?.message || 'Failed to load organizer.'))
             .finally(() => setLoading(false));
     }, [id]);
+
+    async function handleToggleFollow() {
+        setFollowLoading(true);
+        try {
+            const res = await api.post('/participants/follow', { organizerId: id });
+            setIsFollowing(res.data.following);
+        } catch (err) {
+            alert(err.response?.data?.message || 'Failed to update follow status.');
+        } finally {
+            setFollowLoading(false);
+        }
+    }
 
     if (loading) return <Spinner />;
     if (error) return <ErrorBanner message={error} />;
@@ -54,6 +73,16 @@ export default function OrganizerDetailView() {
                 <p><strong>Category:</strong> {organizer.category || '—'}</p>
                 <p className="mt-1"><strong>Description:</strong> {organizer.description || '—'}</p>
                 <p className="mt-1"><strong>Contact:</strong> {organizer.contactEmail || '—'}</p>
+                <div className="mt-2">
+                    <button
+                        type="button"
+                        className={`btn btn-sm ${isFollowing ? 'btn-outline' : 'btn-primary'}`}
+                        onClick={handleToggleFollow}
+                        disabled={followLoading}
+                    >
+                        {followLoading ? '...' : isFollowing ? 'Unfollow' : 'Follow'}
+                    </button>
+                </div>
             </div>
 
             <h3 className="page-subtitle">Upcoming Events</h3>

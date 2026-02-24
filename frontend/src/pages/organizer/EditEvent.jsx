@@ -47,7 +47,7 @@ export default function EditEvent() {
 
   const [form, setForm] = useState({
     title: '', description: '', eventType: 'Normal', eligibility: 'Open to all',
-    registrationDeadline: '', startDate: '', endDate: '', registrationLimit: '', registrationFee: '',
+    registrationDeadline: '', startDate: '', endDate: '', registrationLimit: '', registrationFee: '', tags: '',
   });
   const [customFormFields, setCustomFormFields] = useState([]);
   const [merchandiseDetails, setMerchandiseDetails] = useState({
@@ -74,6 +74,7 @@ export default function EditEvent() {
           eligibility: e.eligibility || 'Open to all', registrationDeadline: utcToUtcPlus530LocalInput(e.registrationDeadline),
           startDate: utcToUtcPlus530LocalInput(e.startDate), endDate: utcToUtcPlus530LocalInput(e.endDate),
           registrationLimit: e.registrationLimit ?? '', registrationFee: e.registrationFee ?? '',
+          tags: Array.isArray(e.tags) ? e.tags.join(', ') : (e.tags || ''),
         });
         // Load custom form fields
         if (e.customFormSchema && e.customFormSchema.length > 0) {
@@ -322,6 +323,12 @@ export default function EditEvent() {
             <input className="input" type="number" name="registrationFee" value={form.registrationFee}
               onChange={handleChange} disabled={isDisabled('registrationFee')} min="0" required />
           </div>
+        </div>
+
+        <div className="form-group">
+          <label className="form-label">Tags (comma-separated)</label>
+          <input className="input" name="tags" value={form.tags} onChange={handleChange}
+            placeholder="Tech, Literature, Arts, Dance etc." disabled={isDisabled('tags')} />
         </div>
 
         {/* Custom Form Fields — only for Normal events in Draft status */}

@@ -738,20 +738,23 @@ const completeOnboarding = async (req, res) => {
 // Get approved organizers list (public)
 const getOrganizersList = async (req, res) => {
   try {
-    const organizers = await OrganizerProfile.find({ isApproved: true }).select(
-      "_id organizationName category"
-    );
+    // Must return User._id (not OrganizerProfile._id) since followedClubs stores User IDs
+    const users = await User.find({ role: 'organizer' })
+      .populate({ path: 'organizerProfile', select: 'organizationName category isApproved' })
+      .select('_id organizerProfile');
 
-    return res.status(200).json(
-      organizers.map((o) => ({
-        id: o._id,
-        organizationName: o.organizationName,
-        category: o.category,
-      }))
-    );
+    const list = users
+      .filter(u => u.organizerProfile && u.organizerProfile.isApproved)
+      .map(u => ({
+        id: u._id,                                  // User._id — matches followedClubs
+        organizationName: u.organizerProfile.organizationName,
+        category: u.organizerProfile.category,
+      }));
+
+    return res.status(200).json(list);
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ message: error.message || "Failed to fetch organizers" });
+    return res.status(500).json({ message: error.message || 'Failed to fetch organizers' });
   }
 };
 

@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Message = require('../models/Message');
 const Event = require('../models/Event');
 const Registration = require('../models/Registration');
@@ -57,6 +58,13 @@ function formatAuthor(author) {
  * Format a message for API responses.
  */
 function formatMessage(msg) {
+  // Convert reaction user IDs to strings for consistent frontend comparison
+  const reactions = {};
+  if (msg.reactions) {
+    for (const [emoji, users] of msg.reactions) {
+      reactions[emoji] = (users || []).map(id => id.toString());
+    }
+  }
   return {
     id: msg._id,
     event: msg.event,
@@ -66,7 +74,7 @@ function formatMessage(msg) {
     isPinned: msg.isPinned,
     isAnnouncement: msg.isAnnouncement,
     isDeleted: msg.isDeleted,
-    reactions: msg.reactions ? Object.fromEntries(msg.reactions) : {},
+    reactions,
     createdAt: msg.createdAt,
     updatedAt: msg.updatedAt
   };
@@ -296,12 +304,13 @@ const toggleReaction = async (req, res) => {
     }
 
     const currentReactions = message.reactions.get(emoji) || [];
+    // Find existing reaction by comparing string representations
     const userIndex = currentReactions.findIndex(id => id.toString() === userId);
 
     if (userIndex > -1) {
       currentReactions.splice(userIndex, 1);
     } else {
-      currentReactions.push(userId);
+      currentReactions.push(new mongoose.Types.ObjectId(userId));
     }
 
     if (currentReactions.length === 0) {
@@ -312,7 +321,11 @@ const toggleReaction = async (req, res) => {
 
     await message.save();
 
-    const reactions = Object.fromEntries(message.reactions);
+    // Convert to string-keyed reactions for consistent frontend comparison
+    const reactions = {};
+    for (const [em, users] of message.reactions) {
+      reactions[em] = (users || []).map(id => id.toString());
+    }
 
     const io = req.app.get('io');
     if (io) {

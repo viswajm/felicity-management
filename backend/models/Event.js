@@ -55,9 +55,7 @@ const eventSchema = new mongoose.Schema({
     type: Number,
     default: 0
   }, // Registration Fee
-  tags: [{
-    type: [String]
-  }], // Event Tags (for categorization and search)
+  tags: [String], // Event Tags (for categorization and search)
 
   // --- Normal Event Specifics ---
   // For Normal Events: workshops, talks, competitions (Single participant registration)

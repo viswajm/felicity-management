@@ -136,9 +136,10 @@ const createEvent = async (req, res) => {
       }
     }
 
-    // const parsedTags = Array.isArray(tags) && tags.length > 0
-    //   ? tags[0].split(',').map(t => t.trim()).filter(Boolean)
-    //   : [];
+    // Parse tags: accept either a comma-separated string or an array
+    const parsedTags = Array.isArray(tags)
+      ? tags.flatMap(t => String(t).split(',').map(s => s.trim())).filter(Boolean)
+      : (typeof tags === 'string' ? tags.split(',').map(t => t.trim()).filter(Boolean) : []);
     const event = await Event.create({
       title,
       description,
@@ -150,7 +151,7 @@ const createEvent = async (req, res) => {
       endDate: parsedEndDate,
       registrationLimit,
       registrationFee,
-      tags,
+      tags: parsedTags,
       customFormSchema: eventType === 'Normal' ? customFormSchema : [],
       merchandiseDetails: eventType === 'Merchandise' ? normalizedMerchandiseDetails : {},
       status: 'Draft'
@@ -506,6 +507,13 @@ const updateEvent = async (req, res) => {
     }
 
     Object.assign(updates, parsedDateUpdates);
+
+    // Normalize tags if provided
+    if (updates.tags !== undefined) {
+      updates.tags = Array.isArray(updates.tags)
+        ? updates.tags.flatMap(t => String(t).split(',').map(s => s.trim())).filter(Boolean)
+        : (typeof updates.tags === 'string' ? updates.tags.split(',').map(t => t.trim()).filter(Boolean) : []);
+    }
 
     const nextEventType = updates.eventType || event.eventType;
     if (nextEventType === 'Merchandise') {
