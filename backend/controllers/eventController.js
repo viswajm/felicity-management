@@ -181,12 +181,23 @@ const getAllEvents = async (req, res) => {
       }
     }
 
-    // Search by title or description (regex pre-filter for fast DB narrowing)
+    // Search by title, description, tags, OR organizer name (regex pre-filter for fast DB narrowing)
     if (search) {
+      // Find organizer profiles whose organization name matches the search term
+      const OrganizerProfile = require('../models/Organizer');
+      const matchingOrgProfiles = await OrganizerProfile.find(
+        { organizationName: { $regex: search, $options: 'i' } },
+        '_id'
+      );
+      const matchingOrgUsers = matchingOrgProfiles.length > 0
+        ? await User.find({ organizerProfile: { $in: matchingOrgProfiles.map(p => p._id) } }, '_id')
+        : [];
+
       query.$or = [
         { title: { $regex: search, $options: 'i' } },
         { description: { $regex: search, $options: 'i' } },
-        { tags: { $regex: search, $options: 'i' } }
+        { tags: { $regex: search, $options: 'i' } },
+        ...(matchingOrgUsers.length > 0 ? [{ organizer: { $in: matchingOrgUsers.map(u => u._id) } }] : []),
       ];
     }
 
@@ -232,23 +243,35 @@ const getAllEvents = async (req, res) => {
     // Fuse.js fuzzy re-ranking when a search term is provided
     if (search) {
       const fuse = new Fuse(events, {
-        keys: ['title', 'description', 'tags'],
-        threshold: 0.4,
+        keys: [
+          { name: 'title', weight: 3 },
+          { name: 'organizer.organizerProfile.organizationName', weight: 2 },
+          { name: 'organizer.email', weight: 1 },
+          { name: 'tags', weight: 1 },
+          { name: 'description', weight: 0.5 },
+        ],
+        threshold: 0.45,
         ignoreLocation: true,
         includeScore: true,
+        useExtendedSearch: false,
       });
       const results = fuse.search(search);
-      events = results.map(r => r.item);
+      // Include direct regex-matched events that Fuse may have filtered out
+      const fuseIds = new Set(results.map(r => r.item._id.toString()));
+      const remaining = events.filter(e => !fuseIds.has(e._id.toString()));
+      events = [...results.map(r => r.item), ...remaining];
     }
 
-    // Trending sort: order by total registration count descending
+    // Trending sort: order by registration count in the last 24 hours
     if (trending === 'true') {
+      const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
       const eventIds = events.map(e => e._id);
       const regCounts = await Registration.aggregate([
-        { $match: { event: { $in: eventIds }, status: 'Registered' } },
+        { $match: { event: { $in: eventIds }, status: 'Registered', registrationDate: { $gte: since24h } } },
         { $group: { _id: '$event', count: { $sum: 1 } } }
       ]);
       const countMap = Object.fromEntries(regCounts.map(r => [r._id.toString(), r.count]));
+      // Keep events that have at least 1 registration in last 24h at top; others follow
       events = [...events].sort((a, b) => (countMap[b._id.toString()] || 0) - (countMap[a._id.toString()] || 0));
     }
 

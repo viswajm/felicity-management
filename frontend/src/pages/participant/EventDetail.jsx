@@ -4,6 +4,7 @@ import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import PageContainer from '../../components/ui/PageContainer';
+import { downloadICS, googleCalendarUrl, outlookCalendarUrl } from '../../utils/calendar';
 
 function formatUtcPlus530DateTime(value) {
   if (!value) return '—';
@@ -285,15 +286,47 @@ export default function EventDetail() {
 
       <div className="mt-3">
         {isRegistered && (
-          <div className="alert alert-success">
-            ✓ You are registered for this event.
-            {isPaidEvent && (
-              <span>
-                {' '}Payment approval status:{' '}
-                <strong>{paymentApprovalStatus || 'Pending'}</strong>
-              </span>
+          <>
+            <div className="alert alert-success">
+              ✓ You are registered for this event.
+              {isPaidEvent && (
+                <span>
+                  {' '}Payment approval status:{' '}
+                  <strong>{paymentApprovalStatus || 'Pending'}</strong>
+                </span>
+              )}
+            </div>
+            {event.startDate && event.endDate && (
+              <div className="action-box mt-2">
+                <h4>Add to Calendar</h4>
+                <div className="flex" style={{ gap: '0.75rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => downloadICS(event, currentRegistration)}
+                  >
+                    ⬇ Download .ics
+                  </button>
+                  <a
+                    href={googleCalendarUrl(event)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-outline"
+                  >
+                    📅 Google Calendar
+                  </a>
+                  <a
+                    href={outlookCalendarUrl(event)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-outline"
+                  >
+                    📅 Outlook
+                  </a>
+                </div>
+              </div>
             )}
-          </div>
+          </>
         )}
 
         {canRegister && (

@@ -65,9 +65,20 @@ export default function BrowseEvents() {
       setError('');
       try {
         let merged;
+
+        // Build shared filter params (applied in both modes)
+        const sharedParams = {};
+        if (debouncedSearch) sharedParams.search = debouncedSearch;
+        if (eventType) sharedParams.eventType = eventType;
+        if (tagsInput.trim()) sharedParams.tags = tagsInput.trim();
+        if (trending) sharedParams.trending = 'true';
+        if (eligibility) sharedParams.eligibility = eligibility;
+        if (startDateFrom) sharedParams.startDateFrom = startDateFrom;
+        if (startDateTo) sharedParams.startDateTo = startDateTo;
+
         if (followedClubsMode && followedClubs.length > 0) {
           const responses = await Promise.all(
-            followedClubs.map((id) => api.get('/events', { params: { organizer: id } }))
+            followedClubs.map((id) => api.get('/events', { params: { ...sharedParams, organizer: id } }))
           );
           const seen = new Set();
           merged = [];
@@ -77,15 +88,7 @@ export default function BrowseEvents() {
             }
           }
         } else {
-          const params = {};
-          if (debouncedSearch) params.search = debouncedSearch;
-          if (eventType) params.eventType = eventType;
-          if (tagsInput.trim()) params.tags = tagsInput.trim();
-          if (trending) params.trending = 'true';
-          if (eligibility) params.eligibility = eligibility;
-          if (startDateFrom) params.startDateFrom = startDateFrom;
-          if (startDateTo) params.startDateTo = startDateTo;
-          const res = await api.get('/events', { params });
+          const res = await api.get('/events', { params: sharedParams });
           merged = res.data.events || [];
         }
         if (!cancelled) setEvents(merged);
@@ -102,38 +105,53 @@ export default function BrowseEvents() {
   return (
     <PageContainer title="Browse Events">
       <div className="filter-bar">
-        <input className="input" type="text" placeholder="Search events…"
+        <input className="input" type="text" placeholder="Search events or organizers…"
           value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
         <select className="select" value={eventType} onChange={(e) => setEventType(e.target.value)}>
           <option value="">All Types</option>
           <option value="Normal">Normal</option>
           <option value="Merchandise">Merchandise</option>
         </select>
-        <input className="input" type="text" placeholder="Tags (comma separated)"
-          value={tagsInput} onChange={(e) => setTagsInput(e.target.value)} />
-        <label className="checkbox-label">
-          <input type="checkbox" checked={trending} onChange={(e) => setTrending(e.target.checked)} />
-          Trending
-        </label>
         <select className="select" value={eligibility} onChange={(e) => setEligibility(e.target.value)}>
           <option value="">All Eligibility</option>
           <option value="Open to all">Open to all</option>
           <option value="IIIT students only">IIIT students only</option>
           <option value="Non-IIIT students only">Non-IIIT students only</option>
-          
         </select>
+        <input className="input" type="text" placeholder="Tags (comma separated)"
+          value={tagsInput} onChange={(e) => setTagsInput(e.target.value)} />
         <label className="checkbox-label">
           From: <input className="input" type="date" value={startDateFrom} onChange={(e) => setStartDateFrom(e.target.value)} style={{ width: 'auto' }} />
         </label>
         <label className="checkbox-label">
           To: <input className="input" type="date" value={startDateTo} onChange={(e) => setStartDateTo(e.target.value)} style={{ width: 'auto' }} />
         </label>
+        <label className="checkbox-label">
+          <input type="checkbox" checked={trending} onChange={(e) => setTrending(e.target.checked)} />
+          🔥 Trending (24h)
+        </label>
         {followedClubs.length > 0 && (
           <button type="button" className={`btn ${followedClubsMode ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => setFollowedClubsMode((prev) => !prev)}>
-            {followedClubsMode ? 'Show All Events' : 'Followed Clubs'}
+            {followedClubsMode ? '★ Followed Clubs' : '☆ Followed Clubs'}
           </button>
         )}
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={() => {
+            setSearchTerm('');
+            setEventType('');
+            setTagsInput('');
+            setTrending(false);
+            setEligibility('');
+            setStartDateFrom('');
+            setStartDateTo('');
+            setFollowedClubsMode(false);
+          }}
+        >
+          All Events
+        </button>
       </div>
 
       {loading && <Spinner />}

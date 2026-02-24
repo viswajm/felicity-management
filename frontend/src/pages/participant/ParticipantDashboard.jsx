@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
@@ -7,6 +7,7 @@ import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
 import PageContainer from '../../components/ui/PageContainer';
 import Card from '../../components/ui/Card';
+import { downloadICS, googleCalendarUrl, outlookCalendarUrl } from '../../utils/calendar';
 
 function formatUtcPlus530DateTime(value) {
   if (!value) return '—';
@@ -46,6 +47,7 @@ export default function ParticipantDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('upcoming');
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     api.get('/participants/dashboard')
@@ -57,10 +59,26 @@ export default function ParticipantDashboard() {
       .finally(() => setLoading(false));
   }, []);
 
+  const rawItems = dashboard[tab] || [];
+
+  // Client-side search filter across event title and organizer name
+  const items = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rawItems;
+    return rawItems.filter((reg) => {
+      const ev = reg.event || {};
+      const title = (ev.title || '').toLowerCase();
+      const org = (
+        ev.organizer?.organizerProfile?.organizationName ||
+        ev.organizer?.email ||
+        ''
+      ).toLowerCase();
+      return title.includes(q) || org.includes(q);
+    });
+  }, [rawItems, search]);
+
   if (loading) return <Spinner />;
   if (error) return <ErrorBanner message={error} />;
-
-  const items = dashboard[tab] || [];
 
   return (
     <PageContainer title={user?.displayName ? `Welcome back, ${user.displayName}!` : 'My Dashboard'}>
@@ -69,7 +87,7 @@ export default function ParticipantDashboard() {
           <button
             key={t.key}
             type="button"
-            onClick={() => setTab(t.key)}
+            onClick={() => { setTab(t.key); setSearch(''); }}
             className={`tab${tab === t.key ? ' active' : ''}`}
           >
             {t.label} ({(dashboard[t.key] || []).length})
@@ -77,12 +95,31 @@ export default function ParticipantDashboard() {
         ))}
       </div>
 
+      <div className="filter-bar" style={{ marginBottom: '1rem' }}>
+        <input
+          className="input"
+          type="text"
+          placeholder="Search by event or organizer…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          style={{ maxWidth: '360px' }}
+        />
+        {search && (
+          <button type="button" className="btn btn-outline" onClick={() => setSearch('')}>
+            Clear
+          </button>
+        )}
+      </div>
+
       {items.length === 0 ? (
-        <EmptyState message="No registrations in this category." />
+        <EmptyState message={search ? 'No registrations match your search.' : 'No registrations in this category.'} />
       ) : (
         <div className="stat-grid">
           {items.map((reg) => {
             const ev = reg.event || {};
+            const canAddToCalendar = ev._id && ev.startDate && ev.endDate &&
+              reg.status === 'Registered' &&
+              !['Completed', 'Cancelled', 'Rejected'].includes(ev.status);
             return (
               <Card key={reg.ticketId || reg._id}>
                 <div className="flex items-center" style={{ justifyContent: 'space-between', gap: '0.75rem' }}>
@@ -95,6 +132,9 @@ export default function ParticipantDashboard() {
                   <strong>Status:</strong>{' '}
                   <span className={`badge ${reg.status === 'Registered' ? 'badge-success' : reg.status === 'Cancelled' ? 'badge-danger' : 'badge-info'}`}>{reg.status || '—'}</span>
                 </p>
+                {ev.startDate && (
+                  <p className="mt-1"><strong>Start:</strong> {formatDate(ev.startDate)}</p>
+                )}
                 {ev.eventType === 'Merchandise' && (
                   <p className="mt-1">
                     <strong>Payment Approval:</strong>{' '}
@@ -108,6 +148,37 @@ export default function ParticipantDashboard() {
                 {reg.qrCode ? (
                   <img src={reg.qrCode} alt="QR" width={64} height={64} />
                 ) : '—'}
+
+                {canAddToCalendar && (
+                  <div className="mt-2" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ fontSize: '0.78rem', padding: '0.3rem 0.6rem' }}
+                      onClick={() => downloadICS(ev, reg)}
+                    >
+                      ⬇ .ics
+                    </button>
+                    <a
+                      href={googleCalendarUrl(ev)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-outline"
+                      style={{ fontSize: '0.78rem', padding: '0.3rem 0.6rem' }}
+                    >
+                      📅 Google
+                    </a>
+                    <a
+                      href={outlookCalendarUrl(ev)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-outline"
+                      style={{ fontSize: '0.78rem', padding: '0.3rem 0.6rem' }}
+                    >
+                      📅 Outlook
+                    </a>
+                  </div>
+                )}
               </Card>
             );
           })}
