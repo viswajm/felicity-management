@@ -183,10 +183,22 @@ const deleteOrganizer = async (req, res) => {
   }
 };
 
-// Reset organizer password
+// Reset organizer password — restricted to only work via a PasswordResetRequest
 const resetOrganizerPassword = async (req, res) => {
   try {
     const { id } = req.params;
+
+    // Verify there is a pending PasswordResetRequest for this organizer
+    const pendingRequest = await PasswordResetRequest.findOne({
+      organizer: id,
+      status: 'Pending'
+    });
+
+    if (!pendingRequest) {
+      return res.status(403).json({
+        message: "Password reset can only be performed via an approved Password Reset Request. Please use the Password Reset Requests page."
+      });
+    }
 
     const organizer = await User.findById(id);
 
@@ -200,6 +212,12 @@ const resetOrganizerPassword = async (req, res) => {
 
     organizer.password = hashedPassword;
     await organizer.save();
+
+    // Mark the request as approved
+    pendingRequest.status = 'Approved';
+    pendingRequest.handledBy = req.user.sub;
+    pendingRequest.handledAt = new Date();
+    await pendingRequest.save();
 
     return res.status(200).json({
       message: "Password reset successfully",

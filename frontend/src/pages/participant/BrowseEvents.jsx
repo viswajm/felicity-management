@@ -162,15 +162,17 @@ export default function BrowseEvents() {
       {!loading && events.length > 0 && (
         <div className="stat-grid">
           {events.map((event) => (
-            <Card key={event._id}>
-              <div className="flex items-center" style={{ justifyContent: 'space-between', gap: '0.75rem' }}>
-                <Link to={`/participant/events/${event._id}`}><strong>{event.title}</strong></Link>
-                <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
-              </div>
-              <p className="mt-1"><strong>Organizer:</strong> {getOrganizerName(event.organizer)}</p>
-              <p className="mt-1"><strong>Start Date (UTC+5:30):</strong> {formatUtcPlus530Date(event.startDate)}</p>
-              <p className="mt-1"><strong>Tags:</strong> {(event.tags || []).join(', ') || '—'}</p>
-            </Card>
+            <Link to={`/participant/events/${event._id}`} key={event._id} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
+              <Card style={{ cursor: 'pointer', transition: 'box-shadow 0.2s' }} className="card-hover">
+                <div className="flex items-center" style={{ justifyContent: 'space-between', gap: '0.75rem' }}>
+                  <strong>{event.title}</strong>
+                  <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
+                </div>
+                <p className="mt-1"><strong>Organizer:</strong> {getOrganizerName(event.organizer)}</p>
+                <p className="mt-1"><strong>Start Date (UTC+5:30):</strong> {formatUtcPlus530Date(event.startDate)}</p>
+                <p className="mt-1"><strong>Tags:</strong> {(event.tags || []).join(', ') || '—'}</p>
+              </Card>
+            </Link>
           ))}
         </div>
       )}

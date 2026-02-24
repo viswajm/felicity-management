@@ -78,7 +78,8 @@ export default function OrganizerDashboard() {
               const regs = event.registrations ?? 0;
               const rev = event.revenue ?? regs * (event.registrationFee ?? 0);
               return (
-                <Card key={event._id}>
+                <Link to={`/organizer/events/${event._id}`} key={event._id} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
+                <Card style={{ cursor: 'pointer', transition: 'box-shadow 0.2s' }} className="card-hover">
                   <div className="flex items-center" style={{ justifyContent: 'space-between', gap: '0.75rem' }}>
                     <strong>{event.title}</strong>
                     <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
@@ -91,16 +92,17 @@ export default function OrganizerDashboard() {
                   </p>
                   <p className="mt-1"><strong>Registrations:</strong> {regs}</p>
                   <p className="mt-1"><strong>Revenue:</strong> ₹{rev.toLocaleString()}</p>
-                  <div className="btn-group mt-1" style={{ paddingTop: '0.5rem' }}>
-                    <Link to={`/organizer/events/${event._id}`} className="btn btn-sm btn-outline">View</Link>
-                    <Link to={`/organizer/edit/${event._id}`} className="btn btn-sm btn-outline">Edit</Link>
+                  <div className="btn-group mt-1" style={{ paddingTop: '0.5rem' }} onClick={(e) => e.preventDefault()}>
+                    <Link to={`/organizer/events/${event._id}`} className="btn btn-sm btn-outline" onClick={(e) => e.stopPropagation()}>View</Link>
+                    <Link to={`/organizer/edit/${event._id}`} className="btn btn-sm btn-outline" onClick={(e) => e.stopPropagation()}>Edit</Link>
                     {event.status === 'Draft' && (
-                      <button type="button" className="btn btn-sm btn-success" onClick={() => publishEvent(event._id)}>
+                      <button type="button" className="btn btn-sm btn-success" onClick={(e) => { e.preventDefault(); e.stopPropagation(); publishEvent(event._id); }}>
                         Publish
                       </button>
                     )}
                   </div>
                 </Card>
+                </Link>
               );
             })}
           </div>

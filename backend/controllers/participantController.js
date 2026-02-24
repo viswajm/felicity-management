@@ -425,6 +425,7 @@ const registerForEvent = async (req, res) => {
     // Send confirmation email immediately only when QR is generated now
     if (registration.qrCode && registration.ticketId) {
       try {
+        const { generateICSContent, googleCalendarUrl, outlookCalendarUrl } = require('../utils/helpers');
         const participantUser = await User.findById(req.user.sub);
         const organizerUser = await User.findById(event.organizer).populate('organizerProfile');
         const organizerName = organizerUser?.organizerProfile?.organizationName || 'Organizer';
@@ -432,15 +433,56 @@ const registerForEvent = async (req, res) => {
         const startDate = formatUtcPlus530(event.startDate);
         const endDate = formatUtcPlus530(event.endDate);
 
+        // Convert DataURL QR to a Buffer attachment + use CID reference
+        // Fallback: embed DataURL directly with robust alt text for email clients that block images
+        const qrDataUrl = registration.qrCode;
+        let qrCid = null;
+        let attachments = [];
+
+        // Extract base64 data from DataURL for CID attachment
+        const b64Match = qrDataUrl.match(/^data:image\/(png|jpeg|jpg);base64,(.+)$/);
+        if (b64Match) {
+          qrCid = `qrcode-${registration.ticketId}@felicity`;
+          attachments.push({
+            filename: `qr-${registration.ticketId}.png`,
+            content: Buffer.from(b64Match[2], 'base64'),
+            cid: qrCid,
+            contentType: `image/${b64Match[1]}`,
+          });
+        }
+
+        const qrSrc = qrCid ? `cid:${qrCid}` : qrDataUrl;
+
         const qrImgTag = `<div style="margin:16px 0;text-align:center;">
             <p style="font-weight:600;margin-bottom:8px;">Your Entry QR Code</p>
-            <img src="${registration.qrCode}" alt="QR Code" width="180" height="180" style="border:1px solid #ddd;border-radius:8px;"/>
+            <img src="${qrSrc}" alt="QR Code for Ticket ${registration.ticketId}. If this image is not visible, please use the ticket ID at the venue." width="180" height="180" style="display:block;margin:0 auto;border:1px solid #ddd;border-radius:8px;"/>
             <p style="font-size:12px;color:#666;margin-top:4px;">Present this at the venue for entry</p>
+          </div>`;
+
+        // Generate .ics attachment
+        const icsContent = generateICSContent(event, registration);
+        attachments.push({
+          filename: `${(event.title || 'event').replace(/\s+/g, '_')}.ics`,
+          content: Buffer.from(icsContent, 'utf-8'),
+          contentType: 'text/calendar; charset=UTF-8; method=PUBLISH',
+        });
+
+        // Calendar links
+        const googleUrl = googleCalendarUrl(event);
+        const outlookUrl = outlookCalendarUrl(event);
+
+        const calendarLinksHtml = `
+          <div style="margin:16px 0;text-align:center;">
+            <p style="font-weight:600;margin-bottom:8px;">Add to Calendar</p>
+            <a href="${googleUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:8px 16px;margin:0 4px;background:#4285f4;color:#fff;text-decoration:none;border-radius:4px;font-size:13px;">📅 Google Calendar</a>
+            <a href="${outlookUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:8px 16px;margin:0 4px;background:#0078d4;color:#fff;text-decoration:none;border-radius:4px;font-size:13px;">📅 Outlook</a>
+            <p style="font-size:12px;color:#666;margin-top:8px;">Or use the attached .ics file</p>
           </div>`;
 
         await transporter.sendMail({
           to: participantUser.email,
           subject: `Registration Confirmed: ${event.title}`,
+          attachments,
           html: `
           <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #e0e0e0;border-radius:10px;overflow:hidden;">
             <div style="background:#4f46e5;padding:20px 24px;">
@@ -456,6 +498,7 @@ const registerForEvent = async (req, res) => {
                 <tr><td style="padding:6px 0;color:#555;">Organizer</td><td style="padding:6px 0;">${organizerName}</td></tr>
               </table>
               ${qrImgTag}
+              ${calendarLinksHtml}
               <p style="color:#555;font-size:13px;margin-bottom:0;">Thank you for registering. We look forward to seeing you!</p>
             </div>
           </div>`

@@ -181,6 +181,94 @@ const calculateEventStats = (registrations) => {
   };
 };
 
+/**
+ * Format a date for ICS (YYYYMMDDTHHMMSSZ)
+ */
+const formatICSDate = (dateValue) => {
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+};
+
+/**
+ * Generate ICS calendar content for an event
+ * @param {Object} event - Event object
+ * @param {Object} [registration] - Registration object (optional)
+ * @returns {string} ICS file content
+ */
+const generateICSContent = (event, registration = null) => {
+  const uid = `${event._id || Date.now()}@felicity`;
+  const now = formatICSDate(new Date());
+  const start = formatICSDate(event.startDate);
+  const end = formatICSDate(event.endDate);
+
+  const descParts = [
+    event.description || '',
+    registration ? `Ticket ID: ${registration.ticketId || registration._id}` : '',
+    event.eligibility ? `Eligibility: ${event.eligibility}` : '',
+    event.registrationFee ? `Fee: INR ${event.registrationFee}` : '',
+  ].filter(Boolean).join('\\n');
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Felicity Event Management//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${now}`,
+    `DTSTART:${start}`,
+    `DTEND:${end}`,
+    `SUMMARY:${(event.title || '').replace(/[;,\\]/g, '')}`,
+    `DESCRIPTION:${descParts}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+
+  return lines.join('\r\n');
+};
+
+/**
+ * Generate Google Calendar URL for an event
+ */
+const googleCalendarUrl = (event) => {
+  const fmt = (d) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: event.title || '',
+    dates: `${fmt(event.startDate)}/${fmt(event.endDate)}`,
+    details: [
+      event.description || '',
+      event.eligibility ? `Eligibility: ${event.eligibility}` : '',
+      event.registrationFee ? `Fee: INR ${event.registrationFee}` : '',
+    ].filter(Boolean).join('\n\n'),
+    sf: 'true',
+    output: 'xml',
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+};
+
+/**
+ * Generate Outlook Calendar URL for an event
+ */
+const outlookCalendarUrl = (event) => {
+  const fmt = (d) => new Date(d).toISOString().replace(/\.\d{3}/, '');
+  const params = new URLSearchParams({
+    path: '/calendar/action/compose',
+    rru: 'addevent',
+    startdt: fmt(event.startDate),
+    enddt: fmt(event.endDate),
+    subject: event.title || '',
+    body: [
+      event.description || '',
+      event.eligibility ? `Eligibility: ${event.eligibility}` : '',
+      event.registrationFee ? `Fee: INR ${event.registrationFee}` : '',
+    ].filter(Boolean).join('\n\n'),
+  });
+  return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`;
+};
+
 module.exports = {
   generateTicketId,
   sendEmail,
@@ -189,5 +277,8 @@ module.exports = {
   formatDate,
   generateOrganizerCredentials,
   sanitizeFilename,
-  calculateEventStats
+  calculateEventStats,
+  generateICSContent,
+  googleCalendarUrl,
+  outlookCalendarUrl
 };

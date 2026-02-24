@@ -11,8 +11,6 @@ export default function AdminDashboard() {
   const [organizers, setOrganizers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [resetFeedback, setResetFeedback] = useState({});
-  const [resetting, setResetting] = useState({});
 
   useEffect(() => {
     Promise.all([api.get('/admin/dashboard'), api.get('/admin/organizers')])
@@ -24,25 +22,6 @@ export default function AdminDashboard() {
       .catch((err) => setError(err.response?.data?.message || 'Failed to load dashboard.'))
       .finally(() => setLoading(false));
   }, []);
-
-  const handleResetPassword = async (id) => {
-    setResetting((prev) => ({ ...prev, [id]: true }));
-    setResetFeedback((prev) => ({ ...prev, [id]: null }));
-    try {
-      const { data } = await api.post(`/admin/organizers/${id}/reset-password`);
-      setResetFeedback((prev) => ({
-        ...prev,
-        [id]: { status: 'success', message: data.message, email: data.credentials.email, newPassword: data.credentials.newPassword },
-      }));
-    } catch (err) {
-      setResetFeedback((prev) => ({
-        ...prev,
-        [id]: { status: 'error', message: err.response?.data?.message || 'Failed to reset password.' },
-      }));
-    } finally {
-      setResetting((prev) => ({ ...prev, [id]: false }));
-    }
-  };
 
   const handleToggleStatus = async (id) => {
     try {
@@ -95,7 +74,6 @@ export default function AdminDashboard() {
       ) : (
         <div className="stat-grid">
           {organizers.map((org) => {
-            const fb = resetFeedback[org.id];
             return (
               <Card key={org.id}>
                 <p><strong>{org.name}</strong></p>
@@ -109,29 +87,12 @@ export default function AdminDashboard() {
                 </p>
 
                 <div className="btn-group mt-1" style={{ paddingTop: '0.5rem' }}>
-                  <button className="btn btn-sm btn-warning" onClick={() => handleResetPassword(org.id)} disabled={resetting[org.id]}>
-                    {resetting[org.id] ? '…' : 'Reset Password'}
-                  </button>
                   <button className={`btn btn-sm ${org.isApproved ? 'btn-danger' : 'btn-success'}`}
                     onClick={() => handleToggleStatus(org.id)}>
                     {org.isApproved ? 'Disable' : 'Enable'}
                   </button>
                   <button className="btn btn-sm btn-danger" onClick={() => handleDelete(org.id)}>Delete</button>
                 </div>
-
-                {fb && (
-                  <div style={{ marginTop: '0.75rem' }}>
-                    {fb.status === 'success' ? (
-                      <div className="alert alert-success" style={{ marginBottom: 0 }}>
-                        <strong>{fb.message}</strong>
-                        {' | '}Email: <strong>{fb.email}</strong>
-                        {' | '}New password: <strong>{fb.newPassword}</strong>
-                      </div>
-                    ) : (
-                      <div className="alert alert-error" style={{ marginBottom: 0 }}>{fb.message}</div>
-                    )}
-                  </div>
-                )}
               </Card>
             );
           })}

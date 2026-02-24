@@ -1,11 +1,43 @@
 const https = require('https');
 const http = require('http');
+const { googleCalendarUrl, outlookCalendarUrl } = require('./helpers');
+
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 
 const sendDiscordWebhook = async (webhookUrl, event) => {
   if (!webhookUrl) return;
 
+  const startDate = event.startDate
+    ? new Date(event.startDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })
+    : 'TBA';
+
+  const description = event.description
+    ? (event.description.length > 300 ? event.description.slice(0, 297) + '...' : event.description)
+    : 'No description provided.';
+
+  const eventUrl = `${FRONTEND_URL}/participant/events/${event._id}`;
+
+  const embed = {
+    title: `📢 ${event.title}`,
+    url: eventUrl,
+    color: event.eventType === 'Merchandise' ? 0xf59e0b : 0x4f46e5,
+    description,
+    fields: [
+      { name: 'Type', value: event.eventType || '—', inline: true },
+      { name: 'Category', value: event.tags?.length ? event.tags.join(', ') : '—', inline: true },
+      { name: 'Eligibility', value: event.eligibility || 'Open to all', inline: true },
+      { name: 'Start Date (IST)', value: startDate, inline: true },
+      { name: 'Registration Fee', value: event.registrationFee ? `₹${event.registrationFee}` : 'Free', inline: true },
+      { name: 'Registration Limit', value: event.registrationLimit ? String(event.registrationLimit) : '—', inline: true },
+      { name: '📅 Add to Calendar', value: `[Google Calendar](${googleCalendarUrl(event)}) | [Outlook](${outlookCalendarUrl(event)})`, inline: false },
+    ],
+    footer: { text: 'Felicity Event Management System' },
+    timestamp: new Date().toISOString(),
+  };
+
   const body = JSON.stringify({
-    content: `📢 New Event Published!\n\n${event.title}\n\n${event.description}\n\nStarts: ${event.startDate}`,
+    content: '🎉 **New Event Published!**',
+    embeds: [embed],
   });
 
   try {

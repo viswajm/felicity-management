@@ -385,14 +385,43 @@ const updateRegistrationPaymentApprovalStatus = async (req, res) => {
     }
 
     try {
+      const { generateICSContent, googleCalendarUrl, outlookCalendarUrl } = require('../utils/helpers');
       const organizerUser = await User.findById(event.organizer).populate('organizerProfile');
       const organizerName = organizerUser?.organizerProfile?.organizationName || 'Organizer';
       const startDate = formatUtcPlus530(event.startDate);
       const endDate = formatUtcPlus530(event.endDate);
 
+      // CID-based QR attachment for better email client support
+      const qrDataUrl = registration.qrCode;
+      let qrCid = null;
+      let attachments = [];
+      const b64Match = qrDataUrl ? qrDataUrl.match(/^data:image\/(png|jpeg|jpg);base64,(.+)$/) : null;
+      if (b64Match) {
+        qrCid = `qrcode-${registration.ticketId}@felicity`;
+        attachments.push({
+          filename: `qr-${registration.ticketId}.png`,
+          content: Buffer.from(b64Match[2], 'base64'),
+          cid: qrCid,
+          contentType: `image/${b64Match[1]}`,
+        });
+      }
+      const qrSrc = qrCid ? `cid:${qrCid}` : qrDataUrl;
+
+      // ICS attachment
+      const icsContent = generateICSContent(event, registration);
+      attachments.push({
+        filename: `${(event.title || 'event').replace(/\s+/g, '_')}.ics`,
+        content: Buffer.from(icsContent, 'utf-8'),
+        contentType: 'text/calendar; charset=UTF-8; method=PUBLISH',
+      });
+
+      const googleUrl = googleCalendarUrl(event);
+      const outlookUrl = outlookCalendarUrl(event);
+
       await transporter.sendMail({
         to: registration.participant.email,
         subject: `Order Approved: ${event.title}`,
+        attachments,
         html: `
           <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #e0e0e0;border-radius:10px;overflow:hidden;">
             <div style="background:#16a34a;padding:20px 24px;">
@@ -410,7 +439,13 @@ const updateRegistrationPaymentApprovalStatus = async (req, res) => {
               </table>
               <div style="margin:16px 0;text-align:center;">
                 <p style="font-weight:600;margin-bottom:8px;">Your Ticket QR Code</p>
-                <img src="${registration.qrCode}" alt="QR Code" width="180" height="180" style="border:1px solid #ddd;border-radius:8px;"/>
+                <img src="${qrSrc}" alt="QR Code for Ticket ${registration.ticketId}. If this image is not visible, please use the ticket ID at the venue." width="180" height="180" style="display:block;margin:0 auto;border:1px solid #ddd;border-radius:8px;"/>
+              </div>
+              <div style="margin:16px 0;text-align:center;">
+                <p style="font-weight:600;margin-bottom:8px;">Add to Calendar</p>
+                <a href="${googleUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:8px 16px;margin:0 4px;background:#4285f4;color:#fff;text-decoration:none;border-radius:4px;font-size:13px;">📅 Google Calendar</a>
+                <a href="${outlookUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:8px 16px;margin:0 4px;background:#0078d4;color:#fff;text-decoration:none;border-radius:4px;font-size:13px;">📅 Outlook</a>
+                <p style="font-size:12px;color:#666;margin-top:8px;">Or use the attached .ics file</p>
               </div>
               <p style="color:#555;font-size:13px;margin-bottom:0;">Please carry this QR for verification.</p>
             </div>
