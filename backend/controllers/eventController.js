@@ -172,7 +172,7 @@ const getAllEvents = async (req, res) => {
 
     const { search, eventType, eligibility, startDate, endDate, organizerId, status, limit = 50, tags, organizer, trending } = req.query;
 
-    const query = { status: { $in: ['Published', 'Ongoing'] } }; // Default: show only published/ongoing events
+    const query = { status: { $in: ['Published', 'Ongoing', 'Completed'] } }; // Show published, ongoing, and completed events
 
     // Admin/Organizer can see drafts too
     if (req.user && (req.user.role === 'admin' || req.user.role === 'organizer')) {

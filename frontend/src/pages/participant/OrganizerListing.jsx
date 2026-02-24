@@ -29,11 +29,19 @@ export default function OrganizerListing() {
     async function toggleFollow(organizerId) {
         try {
             const res = await api.post('/participants/follow', { organizerId });
-            if (res.data.following) {
+            const isNowFollowing = res.data.following;
+            if (isNowFollowing) {
                 setFollowedClubs((prev) => [...prev, String(organizerId)]);
             } else {
                 setFollowedClubs((prev) => prev.filter((id) => id !== String(organizerId)));
             }
+            setOrganizers((prev) =>
+                prev.map((o) =>
+                    String(o.id) === String(organizerId)
+                        ? { ...o, followerCount: (o.followerCount ?? 0) + (isNowFollowing ? 1 : -1) }
+                        : o
+                )
+            );
         } catch (err) {
             alert(err.response?.data?.message || 'Failed to update follow status.');
         }
@@ -51,18 +59,21 @@ export default function OrganizerListing() {
                     {organizers.map((org) => {
                         const isFollowing = followedClubs.includes(String(org.id));
                         return (
-                            <Card key={org.id}>
-                                <p><Link to={`/participant/organizers/${org.id}`}><strong>{org.name}</strong></Link></p>
-                                <p className="mt-1"><strong>Category:</strong> {org.category || '—'}</p>
-                                <p className="mt-1"><strong>Contact:</strong> {org.contactEmail || '—'}</p>
-                                <div className="mt-1" style={{ paddingTop: '0.5rem' }}>
-                                    <button type="button"
-                                        className={`btn btn-sm ${isFollowing ? 'btn-outline' : 'btn-primary'}`}
-                                        onClick={() => toggleFollow(org.id)}>
-                                        {isFollowing ? 'Unfollow' : 'Follow'}
-                                    </button>
-                                </div>
-                            </Card>
+                            <Link key={org.id} to={`/participant/organizers/${org.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
+                                <Card style={{ cursor: 'pointer', transition: 'box-shadow 0.2s' }} className="card-hover">
+                                    <p><strong>{org.name}</strong></p>
+                                    <p className="mt-1"><strong>Category:</strong> {org.category || '—'}</p>
+                                    <p className="mt-1"><strong>Contact:</strong> {org.contactEmail || '—'}</p>
+                                    <p className="mt-1"><strong>Followers:</strong> {org.followerCount ?? 0}</p>
+                                    <div className="mt-1" style={{ paddingTop: '0.5rem' }}>
+                                        <button type="button"
+                                            className={`btn btn-sm ${isFollowing ? 'btn-outline' : 'btn-primary'}`}
+                                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleFollow(org.id); }}>
+                                            {isFollowing ? 'Unfollow' : 'Follow'}
+                                        </button>
+                                    </div>
+                                </Card>
+                            </Link>
                         );
                     })}
                 </div>

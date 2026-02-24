@@ -171,6 +171,22 @@ export default function BrowseEvents() {
                 <p className="mt-1"><strong>Organizer:</strong> {getOrganizerName(event.organizer)}</p>
                 <p className="mt-1"><strong>Start Date (UTC+5:30):</strong> {formatUtcPlus530Date(event.startDate)}</p>
                 <p className="mt-1"><strong>Tags:</strong> {(event.tags || []).join(', ') || '—'}</p>
+                <div className="mt-1">
+                  <span style={{
+                    display: 'inline-block',
+                    padding: '2px 10px',
+                    borderRadius: '4px',
+                    fontWeight: 'bold',
+                    color: '#fff',
+                    fontSize: '0.78rem',
+                    background:
+                      event.status === 'Ongoing' ? '#d97706' :
+                      event.status === 'Completed' ? '#16a34a' :
+                      '#dc2626',
+                  }}>
+                    {event.status === 'Ongoing' ? 'Ongoing' : event.status === 'Completed' ? 'Completed' : 'Upcoming'}
+                  </span>
+                </div>
               </Card>
             </Link>
           ))}

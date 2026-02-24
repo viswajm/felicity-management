@@ -615,16 +615,24 @@ const getAllOrganizers = async (req, res) => {
       .populate('organizerProfile')
       .select('email organizerProfile');
 
-    const organizerList = organizers
-      .filter(org => org.organizerProfile && org.organizerProfile.isApproved)
-      .map(org => ({
-        id: org._id,
-        name: org.organizerProfile.organizationName,
-        email: org.email,
-        category: org.organizerProfile.category,
-        description: org.organizerProfile.description,
-        contactEmail: org.organizerProfile.contactEmail
-      }));
+    const approved = organizers.filter(org => org.organizerProfile && org.organizerProfile.isApproved);
+
+    // Count followers for each organizer in parallel
+    const followerCounts = await Promise.all(
+      approved.map(org =>
+        ParticipantProfile.countDocuments({ followedClubs: org._id })
+      )
+    );
+
+    const organizerList = approved.map((org, i) => ({
+      id: org._id,
+      name: org.organizerProfile.organizationName,
+      email: org.email,
+      category: org.organizerProfile.category,
+      description: org.organizerProfile.description,
+      contactEmail: org.organizerProfile.contactEmail,
+      followerCount: followerCounts[i],
+    }));
 
     return res.status(200).json({ organizers: organizerList });
   } catch (error) {
