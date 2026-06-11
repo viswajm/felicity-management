@@ -106,10 +106,6 @@ A full-stack MERN application for managing Felicity fest events, participant reg
 
 ---
 
-## Advanced Features Implemented
-
-### Tier A — Choose 2 (8 marks each)
-
 #### ✅ 1. Merchandise Payment Approval Workflow
 
 **Justification:** Merchandise sales require manual payment verification since Felicity does not have automated payment gateways. This workflow protects against false registrations by ensuring stock is only decremented and QR codes are only generated after an organizer explicitly approves a payment screenshot.
@@ -143,10 +139,9 @@ A full-stack MERN application for managing Felicity fest events, participant reg
 **Design Choices:**
 - `html5-qrcode` works entirely in-browser without a backend scanning service, keeping the system self-contained.
 - Attendance data is on the `Registration` model (not a separate collection) for simpler joins and consistent exports.
-
+- Added a cooldown of 2 seconds upon successful scanning attempt of `Attendance` to avoid `double scan`.
 ---
 
-### Tier B — Choose 2 (6 marks each)
 
 #### ✅ 1. Real-Time Discussion Forum
 
@@ -183,8 +178,6 @@ A full-stack MERN application for managing Felicity fest events, participant reg
 - The Admin never sees or stores the plaintext password — it is generated, shown once, and never persisted.
 
 ---
-
-### Tier C — Choose 1 (2 marks)
 
 #### ✅ Add to Calendar Integration
 

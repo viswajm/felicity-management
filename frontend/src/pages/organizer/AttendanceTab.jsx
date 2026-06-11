@@ -17,10 +17,23 @@ function formatUtcPlus530DateTime(value) {
 function QRScanPanel({ eventId, onScanSuccess }) {
     const scannerRef = useRef(null);
     const html5ScannerRef = useRef(null);
+    const successCooldownUntilRef = useRef(0);
+    const successCooldownTimerRef = useRef(null);
     const [cameraActive, setCameraActive] = useState(false);
     const [scanResult, setScanResult] = useState(null); // { type: 'success'|'error'|'duplicate', message, detail }
     const [scanning, setScanning] = useState(false);
     const fileInputRef = useRef(null);
+
+    const startSuccessCooldown = useCallback(() => {
+        successCooldownUntilRef.current = Date.now() + 2000;
+        if (successCooldownTimerRef.current) {
+            clearTimeout(successCooldownTimerRef.current);
+        }
+        successCooldownTimerRef.current = setTimeout(() => {
+            successCooldownUntilRef.current = 0;
+            successCooldownTimerRef.current = null;
+        }, 2000);
+    }, []);
 
     const sendPayload = useCallback(async (payload) => {
         if (scanning) return;
@@ -40,6 +53,7 @@ function QRScanPanel({ eventId, onScanSuccess }) {
                 return;
             }
             const res = await api.post(`/organizers/events/${eventId}/scan-qr`, { ticketId, participantId });
+            startSuccessCooldown();
             setScanResult({ type: 'success', message: res.data.message, detail: `Ticket: ${res.data.ticketId} · ${formatUtcPlus530DateTime(res.data.attendanceTimestamp)}` });
             onScanSuccess();
         } catch (err) {
@@ -54,7 +68,7 @@ function QRScanPanel({ eventId, onScanSuccess }) {
         } finally {
             setScanning(false);
         }
-    }, [eventId, onScanSuccess, scanning]);
+    }, [eventId, onScanSuccess, scanning, startSuccessCooldown]);
 
     // Start camera scanner
     const startCamera = useCallback(() => {
@@ -66,6 +80,7 @@ function QRScanPanel({ eventId, onScanSuccess }) {
         );
         scanner.render(
             (decodedText) => {
+                if (Date.now() < successCooldownUntilRef.current) return;
                 sendPayload(decodedText);
                 // Don't auto-stop so organizer can scan multiple
             },
@@ -86,6 +101,9 @@ function QRScanPanel({ eventId, onScanSuccess }) {
 
     useEffect(() => {
         return () => {
+            if (successCooldownTimerRef.current) {
+                clearTimeout(successCooldownTimerRef.current);
+            }
             if (html5ScannerRef.current) {
                 html5ScannerRef.current.clear().catch(() => { });
             }
