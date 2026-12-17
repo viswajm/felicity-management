@@ -64,9 +64,7 @@ export default function BrowseEvents() {
       setLoading(true);
       setError('');
       try {
-        let merged;
-
-        // Build shared filter params (applied in both modes)
+        // Build filter params
         const sharedParams = {};
         if (debouncedSearch) sharedParams.search = debouncedSearch;
         if (eventType) sharedParams.eventType = eventType;
