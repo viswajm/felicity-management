@@ -19,18 +19,8 @@ const generateTicketId = () => {
  * @returns {Promise}
  */
 const sendEmail = async (to, subject, html) => {
-  try {
-    // TODO: Install nodemailer and configure email service
-    // const nodemailer = require('nodemailer');
-    // const transporter = nodemailer.createTransport({...});
-    // await transporter.sendMail({ from, to, subject, html });
-
-    console.log(`[EMAIL] To: ${to}, Subject: ${subject}`);
-    return Promise.resolve();
-  } catch (error) {
-    console.error('Error sending email:', error);
-    throw error;
-  }
+  const transporter = require('../config/email');
+  return transporter.sendMail({ to, subject, html });
 };
 
 /**
@@ -115,7 +105,11 @@ const validateRegistrationEligibility = (event, participant) => {
   if (event.eligibility) {
     const eligibility = event.eligibility.toLowerCase();
 
-    if (eligibility.includes('iiit') && participant.participantType !== 'IIIT') {
+    if (eligibility.includes('non-iiit')) {
+      if (participant.participantType !== 'Non-IIIT') {
+        return { valid: false, message: 'This event is only for Non-IIIT students' };
+      }
+    } else if (eligibility.includes('iiit') && participant.participantType !== 'IIIT') {
       return { valid: false, message: 'This event is only for IIIT students' };
     }
   }

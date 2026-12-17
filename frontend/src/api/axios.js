@@ -31,6 +31,8 @@ api.interceptors.response.use(
 
     if (error.response?.status === 401 && !shouldIgnore401) {
       localStorage.removeItem('token');
+      localStorage.removeItem('onboardingComplete');
+      localStorage.removeItem('displayName');
       window.location.href = '/login';
     }
     return Promise.reject(error);

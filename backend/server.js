@@ -57,6 +57,16 @@ if (process.env.NODE_ENV === 'production') {
 	});
 }
 
+// JSON error handler (catches Multer file-upload errors and unhandled route errors)
+app.use((err, req, res, next) => {
+	if (res.headersSent) return next(err);
+	if (err.name === 'MulterError' || err.message === 'Only image files are allowed!') {
+		return res.status(400).json({ message: err.message });
+	}
+	console.error(err);
+	return res.status(err.statusCode || 500).json({ message: err.message || 'Internal server error' });
+});
+
 // Socket.IO authentication & room authorization for real-time forum
 io.use(async (socket, next) => {
 	try {

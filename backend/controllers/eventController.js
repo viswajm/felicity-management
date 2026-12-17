@@ -548,8 +548,27 @@ const updateEvent = async (req, res) => {
       parsedDateUpdates.endDate = parsed;
     }
 
+    if (updates.registrationLimit !== undefined) {
+      const nextLimit = Number(updates.registrationLimit);
+      if (Number.isNaN(nextLimit) || nextLimit < 1) {
+        return res.status(400).json({ message: 'Registration limit must be at least 1.' });
+      }
+    }
+
+    if (updates.registrationFee !== undefined) {
+      const nextFee = Number(updates.registrationFee);
+      if (Number.isNaN(nextFee) || nextFee < 0) {
+        return res.status(400).json({ message: 'Registration fee must be 0 or greater.' });
+      }
+    }
+
     const registrationCount = await Registration.countDocuments({ event: id });
     if (registrationCount > 0) {
+      if (updates.registrationLimit !== undefined && Number(updates.registrationLimit) < registrationCount) {
+        return res.status(400).json({
+          message: `Registration limit cannot be less than existing registrations (${registrationCount}).`
+        });
+      }
       if (updates.customFormSchema !== undefined && event.status === 'Draft') {
         const normalizeSchema = (arr) => (Array.isArray(arr) ? arr : []).map((f) => ({
           label: f?.label || '',

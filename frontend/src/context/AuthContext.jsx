@@ -86,18 +86,22 @@ export function AuthProvider({ children }) {
     }
 
     if (payload.role === 'participant') {
-      let onboardingComplete = true;
-      try {
-        const res = await api.get('/participants/profile', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        onboardingComplete = res.data?.user?.onboardingComplete !== false;
-        if (!displayName && res.data?.user) {
-          const u = res.data.user;
-          displayName = u.lastName ? `${u.firstName} ${u.lastName}` : (u.firstName || '');
+      let onboardingComplete = userData?.onboardingComplete !== undefined ? Boolean(userData.onboardingComplete) : true;
+      if (userData?.onboardingComplete === undefined || !displayName) {
+        try {
+          const res = await api.get('/participants/profile', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (userData?.onboardingComplete === undefined) {
+            onboardingComplete = res.data?.user?.onboardingComplete !== false;
+          }
+          if (!displayName && res.data?.user) {
+            const u = res.data.user;
+            displayName = u.lastName ? `${u.firstName} ${u.lastName}` : (u.firstName || '');
+          }
+        } catch {
+          // fall through — treat as complete to avoid blocking returning users
         }
-      } catch {
-        // fall through — treat as complete to avoid blocking returning users
       }
       localStorage.setItem('onboardingComplete', onboardingComplete ? 'true' : 'false');
       localStorage.setItem('displayName', displayName);
@@ -139,6 +143,15 @@ export function AuthProvider({ children }) {
     }));
   }
 
+  function updateDisplayName(displayName) {
+    const nextName = (displayName || '').trim();
+    localStorage.setItem('displayName', nextName);
+    setAuthState((prev) => (prev.user ? {
+      ...prev,
+      user: { ...prev.user, displayName: nextName },
+    } : prev));
+  }
+
   return (
     <AuthContext.Provider
       value={{
@@ -148,6 +161,7 @@ export function AuthProvider({ children }) {
         login,
         logout,
         setOnboardingComplete,
+        updateDisplayName,
       }}
     >
       {children}

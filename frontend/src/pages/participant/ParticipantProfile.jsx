@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../api/axios';
+import { useAuth } from '../../context/AuthContext';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import PageContainer from '../../components/ui/PageContainer';
@@ -10,6 +11,7 @@ const INTEREST_OPTIONS = [
 ];
 
 export default function ParticipantProfile() {
+    const { updateDisplayName } = useAuth();
     const [profile, setProfile] = useState(null);
     const [organizers, setOrganizers] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -78,6 +80,10 @@ export default function ParticipantProfile() {
         setSaveMsg('');
         try {
             await api.put('/participants/profile', { firstName, lastName, contactNumber, collegeName, interests, followedClubs });
+            const nextDisplayName = [firstName.trim(), lastName.trim()].filter(Boolean).join(' ');
+            if (nextDisplayName) {
+                updateDisplayName(nextDisplayName);
+            }
             setSaveMsg('Profile updated successfully.');
             setEditMode(false);
         } catch (err) {

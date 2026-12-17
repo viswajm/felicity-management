@@ -32,7 +32,7 @@ function Login() {
       navigate(route);
     } catch (err) {
       if (err.response?.status === 401) {
-        setError('Wrong password');
+        setError(err.response?.data?.message || 'Invalid credentials');
         errorTimerRef.current = setTimeout(() => setError(''), 3000);
       } else {
         setError(err.response?.data?.message || 'Login failed. Please try again.');
