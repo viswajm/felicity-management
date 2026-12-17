@@ -2,13 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import PageContainer from '../../components/ui/PageContainer';
-
-function localDateTimeToUTCISOString(value) {
-  if (!value) return '';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return '';
-  return parsed.toISOString();
-}
+import { istLocalInputToUTCISOString } from '../../utils/dateTime';
 
 const initialState = {
   title: '', description: '', eventType: 'Normal', eligibility: 'Open to all',
@@ -86,9 +80,9 @@ export default function CreateEvent() {
 
     // Frontend date validation
     const now = new Date();
-    const deadline = new Date(localDateTimeToUTCISOString(form.registrationDeadline));
-    const start = new Date(localDateTimeToUTCISOString(form.startDate));
-    const end = new Date(localDateTimeToUTCISOString(form.endDate));
+    const deadline = new Date(istLocalInputToUTCISOString(form.registrationDeadline));
+    const start = new Date(istLocalInputToUTCISOString(form.startDate));
+    const end = new Date(istLocalInputToUTCISOString(form.endDate));
 
     if (deadline <= now) {
       setError('Registration deadline must be in the future.');
@@ -122,9 +116,9 @@ export default function CreateEvent() {
 
       const payload = {
         ...form,
-        registrationDeadline: localDateTimeToUTCISOString(form.registrationDeadline),
-        startDate: localDateTimeToUTCISOString(form.startDate),
-        endDate: localDateTimeToUTCISOString(form.endDate),
+        registrationDeadline: istLocalInputToUTCISOString(form.registrationDeadline),
+        startDate: istLocalInputToUTCISOString(form.startDate),
+        endDate: istLocalInputToUTCISOString(form.endDate),
         registrationLimit: Number(form.registrationLimit),
         registrationFee: Number(form.registrationFee),
       };

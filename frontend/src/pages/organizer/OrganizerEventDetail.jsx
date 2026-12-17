@@ -7,6 +7,7 @@ import EmptyState from '../../components/ui/EmptyState';
 import PageContainer from '../../components/ui/PageContainer';
 import AttendanceTab from './AttendanceTab';
 import DiscussionForum from '../../components/DiscussionForum';
+import { downloadCsv } from '../../utils/exportCsv';
 
 function formatUtcPlus530DateTime(value) {
     if (!value) return '—';
@@ -105,18 +106,12 @@ export default function OrganizerEventDetail() {
         }
     }
 
-    function handleExportCSV() {
-        const token = localStorage.getItem('token');
-        const url = `${import.meta.env.VITE_API_URL}/organizers/events/${id}/export-csv`;
-        fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-            .then((res) => res.blob())
-            .then((blob) => {
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = `participants_${id}.csv`;
-                a.click();
-            })
-            .catch(() => alert('Failed to export CSV.'));
+    async function handleExportCSV() {
+        try {
+            await downloadCsv(`/organizers/events/${id}/export-csv`, `participants_${id}.csv`);
+        } catch (err) {
+            alert(err.response?.data?.message || 'Failed to export CSV.');
+        }
     }
 
     if (loading) return <Spinner />;

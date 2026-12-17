@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Html5QrcodeScanner, Html5Qrcode } from 'html5-qrcode';
 import api from '../../api/axios';
+import { downloadCsv } from '../../utils/exportCsv';
 
 function formatUtcPlus530DateTime(value) {
     if (!value) return '—';
@@ -519,18 +520,12 @@ export default function AttendanceTab({ eventId }) {
 
     useEffect(() => { fetchData(); }, [fetchData]);
 
-    function handleExportCSV() {
-        const token = localStorage.getItem('token');
-        const url = `${import.meta.env.VITE_API_URL}/organizers/events/${eventId}/attendance-csv`;
-        fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-            .then((res) => res.blob())
-            .then((blob) => {
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = `attendance_${eventId}.csv`;
-                a.click();
-            })
-            .catch(() => alert('Failed to export attendance CSV.'));
+    async function handleExportCSV() {
+        try {
+            await downloadCsv(`/organizers/events/${eventId}/attendance-csv`, `attendance_${eventId}.csv`);
+        } catch (err) {
+            alert(err.response?.data?.message || 'Failed to export attendance CSV.');
+        }
     }
 
     if (loading) return <p style={{ color: '#888' }}>Loading attendance data…</p>;

@@ -245,7 +245,7 @@ Create a `.env` file in `backend/`:
 
 ```env
 PORT=5000
-MONGO_URI=mongodb+srv://<user>:<password>@cluster.mongodb.net/felicity
+MONGODB_URI=mongodb+srv://<user>:<password>@cluster.mongodb.net/felicity
 JWT_SECRET=your_jwt_secret_here
 
 # Email (SMTP — e.g. Gmail App Password)

@@ -22,19 +22,27 @@ function parseUTCDateInput(value) {
 async function syncEventStatuses() {
   const now = new Date();
   try {
-    await Promise.all([
-      Event.updateMany(
-        { status: 'Published', startDate: { $lte: now } },
-        { $set: { status: 'Ongoing' } }
-      ),
-      Event.updateMany(
-        { status: 'Ongoing', endDate: { $lte: now } },
-        { $set: { status: 'Completed' } }
-      ),
-    ]);
+    await Event.updateMany(
+      { status: 'Published', startDate: { $lte: now } },
+      { $set: { status: 'Ongoing' } }
+    );
+    await Event.updateMany(
+      { status: 'Ongoing', endDate: { $lte: now } },
+      { $set: { status: 'Completed' } }
+    );
   } catch (err) {
     console.error('Auto-status sync failed:', err.message);
   }
+}
+
+function parseRangeBound(value, isEnd) {
+  if (!value) return null;
+  const trimmed = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return new Date(`${trimmed}T${isEnd ? '23:59:59.999' : '00:00:00.000'}+05:30`);
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 function normalizeMerchandiseDetails(rawDetails = {}) {
@@ -170,7 +178,21 @@ const getAllEvents = async (req, res) => {
     // Auto-sync event statuses before fetching
     await syncEventStatuses();
 
-    const { search, eventType, eligibility, startDate, endDate, organizerId, status, limit = 50, tags, organizer, trending } = req.query;
+    const {
+      search,
+      eventType,
+      eligibility,
+      startDate,
+      endDate,
+      startDateFrom,
+      startDateTo,
+      organizerId,
+      status,
+      limit = 50,
+      tags,
+      organizer,
+      trending
+    } = req.query;
 
     const publicStatuses = ['Published', 'Ongoing', 'Completed'];
     const query = { status: { $in: publicStatuses } };
@@ -202,26 +224,6 @@ const getAllEvents = async (req, res) => {
       query.$and = andConditions;
     }
 
-    // Search by title, description, tags, OR organizer name (regex pre-filter for fast DB narrowing)
-    if (search) {
-      // Find organizer profiles whose organization name matches the search term
-      const OrganizerProfile = require('../models/Organizer');
-      const matchingOrgProfiles = await OrganizerProfile.find(
-        { organizationName: { $regex: search, $options: 'i' } },
-        '_id'
-      );
-      const matchingOrgUsers = matchingOrgProfiles.length > 0
-        ? await User.find({ organizerProfile: { $in: matchingOrgProfiles.map(p => p._id) } }, '_id')
-        : [];
-
-      query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { tags: { $regex: search, $options: 'i' } },
-        ...(matchingOrgUsers.length > 0 ? [{ organizer: { $in: matchingOrgUsers.map(u => u._id) } }] : []),
-      ];
-    }
-
     if (eventType) {
       query.eventType = eventType;
     }
@@ -230,10 +232,12 @@ const getAllEvents = async (req, res) => {
       query.eligibility = eligibility;
     }
 
-    if (startDate || endDate) {
+    const fromBound = parseRangeBound(startDateFrom || startDate, false);
+    const toBound = parseRangeBound(startDateTo || endDate, true);
+    if (fromBound || toBound) {
       query.startDate = {};
-      if (startDate) query.startDate.$gte = new Date(startDate);
-      if (endDate) query.startDate.$lte = new Date(endDate);
+      if (fromBound) query.startDate.$gte = fromBound;
+      if (toBound) query.startDate.$lte = toBound;
     }
 
     if (organizer) {
@@ -258,11 +262,10 @@ const getAllEvents = async (req, res) => {
           select: 'organizationName'
         }
       })
-      .sort({ createdAt: -1 })
-      .limit(parseInt(limit));
+      .sort({ createdAt: -1 });
 
-    // Fuse.js fuzzy re-ranking when a search term is provided
-    if (search) {
+    // Fuse.js fuzzy search across title, organizer, tags, and description (supports typos)
+    if (search && String(search).trim()) {
       const fuse = new Fuse(events, {
         keys: [
           { name: 'title', weight: 3 },
@@ -276,11 +279,7 @@ const getAllEvents = async (req, res) => {
         includeScore: true,
         useExtendedSearch: false,
       });
-      const results = fuse.search(search);
-      // Include direct regex-matched events that Fuse may have filtered out
-      const fuseIds = new Set(results.map(r => r.item._id.toString()));
-      const remaining = events.filter(e => !fuseIds.has(e._id.toString()));
-      events = [...results.map(r => r.item), ...remaining];
+      events = fuse.search(String(search).trim()).map(r => r.item);
     }
 
     // Trending sort: order by registration count in the last 24 hours
@@ -336,6 +335,11 @@ const getAllEvents = async (req, res) => {
       // Non-blocking: if preference sort fails, return unmodified list
     }
 
+    const parsedLimit = parseInt(limit, 10);
+    if (!Number.isNaN(parsedLimit) && parsedLimit > 0) {
+      events = events.slice(0, parsedLimit);
+    }
+
     return res.status(200).json({ events, count: events.length });
   } catch (error) {
     console.error(error);
@@ -346,6 +350,7 @@ const getAllEvents = async (req, res) => {
 // Get trending events (top 5 in last 24 hours based on registrations)
 const getTrendingEvents = async (req, res) => {
   try {
+    await syncEventStatuses();
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     const trending = await Registration.aggregate([
@@ -389,6 +394,7 @@ const getTrendingEvents = async (req, res) => {
 // Get single event by ID
 const getEventById = async (req, res) => {
   try {
+    await syncEventStatuses();
     const { id } = req.params;
 
     const event = await Event.findById(id).populate({
@@ -664,6 +670,17 @@ const getOrganizerEvents = async (req, res) => {
     const events = await Event.find({ organizer: organizerId })
       .sort({ createdAt: -1 });
 
+    const eventIds = events.map(e => e._id);
+    const revenueAgg = eventIds.length > 0
+      ? await Registration.aggregate([
+          { $match: { event: { $in: eventIds }, paymentStatus: 'Completed' } },
+          { $group: { _id: '$event', total: { $sum: '$paymentAmount' } } }
+        ])
+      : [];
+    const revenueByEvent = Object.fromEntries(
+      revenueAgg.map(row => [row._id.toString(), row.total || 0])
+    );
+
     // Get registration counts and revenue for each event
     const eventsWithStats = await Promise.all(events.map(async (event) => {
       const registrations = await Registration.countDocuments({
@@ -676,12 +693,7 @@ const getOrganizerEvents = async (req, res) => {
         status: 'Completed'
       });
 
-      const completedPayments = await Registration.countDocuments({
-        event: event._id,
-        paymentStatus: 'Completed'
-      });
-
-      const revenue = completedPayments * (event.registrationFee || 0);
+      const revenue = revenueByEvent[event._id.toString()] ?? 0;
 
       return {
         ...event.toObject(),
@@ -735,5 +747,6 @@ module.exports = {
   updateEvent,
   deleteEvent,
   getOrganizerEvents,
-  publishEvent
+  publishEvent,
+  syncEventStatuses
 };

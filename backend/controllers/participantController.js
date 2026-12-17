@@ -690,6 +690,9 @@ const getAllOrganizers = async (req, res) => {
 // Get organizer details
 const getOrganizerDetails = async (req, res) => {
   try {
+    const { syncEventStatuses } = require('./eventController');
+    await syncEventStatuses();
+
     const { id } = req.params;
 
     const organizer = await User.findById(id).populate('organizerProfile');

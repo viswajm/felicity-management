@@ -4,27 +4,7 @@ import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import PageContainer from '../../components/ui/PageContainer';
-
-function localDateTimeToUTCISOString(value) {
-  if (!value) return '';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return '';
-  return parsed.toISOString();
-}
-
-function utcToUtcPlus530LocalInput(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-
-  const istDate = new Date(date.getTime() + 330 * 60 * 1000);
-  const y = istDate.getUTCFullYear();
-  const m = String(istDate.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(istDate.getUTCDate()).padStart(2, '0');
-  const hh = String(istDate.getUTCHours()).padStart(2, '0');
-  const mm = String(istDate.getUTCMinutes()).padStart(2, '0');
-  return `${y}-${m}-${d}T${hh}:${mm}`;
-}
+import { istLocalInputToUTCISOString, utcToISTLocalInput } from '../../utils/dateTime';
 
 const DRAFT_ONLY = ['title', 'eventType', 'eligibility', 'startDate', 'endDate', 'registrationFee'];
 
@@ -71,8 +51,8 @@ export default function EditEvent() {
         setRegistrationCount(res.data.registrationCount ?? 0);
         setForm({
           title: e.title || '', description: e.description || '', eventType: e.eventType || 'Normal',
-          eligibility: e.eligibility || 'Open to all', registrationDeadline: utcToUtcPlus530LocalInput(e.registrationDeadline),
-          startDate: utcToUtcPlus530LocalInput(e.startDate), endDate: utcToUtcPlus530LocalInput(e.endDate),
+          eligibility: e.eligibility || 'Open to all', registrationDeadline: utcToISTLocalInput(e.registrationDeadline),
+          startDate: utcToISTLocalInput(e.startDate), endDate: utcToISTLocalInput(e.endDate),
           registrationLimit: e.registrationLimit ?? '', registrationFee: e.registrationFee ?? '',
           tags: Array.isArray(e.tags) ? e.tags.join(', ') : (e.tags || ''),
         });
@@ -162,14 +142,14 @@ export default function EditEvent() {
       const payload = status === 'Published'
         ? {
             description: form.description,
-            registrationDeadline: localDateTimeToUTCISOString(form.registrationDeadline),
+            registrationDeadline: istLocalInputToUTCISOString(form.registrationDeadline),
             registrationLimit: Number(form.registrationLimit),
           }
         : {
             ...form,
-            registrationDeadline: localDateTimeToUTCISOString(form.registrationDeadline),
-            startDate: localDateTimeToUTCISOString(form.startDate),
-            endDate: localDateTimeToUTCISOString(form.endDate),
+            registrationDeadline: istLocalInputToUTCISOString(form.registrationDeadline),
+            startDate: istLocalInputToUTCISOString(form.startDate),
+            endDate: istLocalInputToUTCISOString(form.endDate),
             registrationLimit: Number(form.registrationLimit),
             registrationFee: Number(form.registrationFee),
           };
