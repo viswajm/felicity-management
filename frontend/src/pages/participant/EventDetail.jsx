@@ -4,6 +4,7 @@ import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import PageContainer from '../../components/ui/PageContainer';
+import StatusDot from '../../components/ui/StatusDot';
 import DiscussionForum from '../../components/DiscussionForum';
 import { downloadICS, googleCalendarUrl, outlookCalendarUrl } from '../../utils/calendar';
 
@@ -77,6 +78,13 @@ function getVariantStock(variant) {
   if (variant?.stockQuantity != null) return variant.stockQuantity;
   if (variant?.stock != null) return variant.stock;
   return '—';
+}
+
+function getEventTone(status) {
+  if (status === 'Ongoing') return 'live';
+  if (status === 'Published') return 'success';
+  if (status === 'Completed') return 'neutral';
+  return 'info';
 }
 
 export default function EventDetail() {
@@ -169,7 +177,7 @@ export default function EventDetail() {
       if (Number(event.registrationFee || 0) > 0) {
         setRegSuccess('Registration submitted. Upload payment proof to proceed for approval.');
       } else {
-        setRegSuccess('Successfully registered!');
+        setRegSuccess('Successfully registered.');
       }
     } catch (err) {
       setRegError(err.response?.data?.message || 'Registration failed.');
@@ -205,7 +213,7 @@ export default function EventDetail() {
 
       const updatedRegistration = response.data?.registration || {};
       setCurrentRegistration((prev) => ({ ...prev, ...updatedRegistration }));
-      setPaymentProofSuccess('Payment proof uploaded successfully. Awaiting organizer approval.');
+      setPaymentProofSuccess('Payment proof uploaded. Awaiting organizer approval.');
       setPaymentProofFile(null);
     } catch (err) {
       setPaymentProofError(err.response?.data?.message || 'Failed to upload payment proof.');
@@ -228,262 +236,280 @@ export default function EventDetail() {
     && paymentApprovalStatus !== 'Approved';
   const merchandiseDetails = event.merchandiseDetails || {};
   const variants = merchandiseDetails.variants || [];
+  const capacityPct = event.registrationLimit
+    ? Math.min(100, Math.round((registrationCount / event.registrationLimit) * 100))
+    : 0;
 
   return (
-    <PageContainer width="narrow">
-      <button type="button" className="btn btn-outline mb-2" onClick={() => navigate(-1)}>← Back</button>
+    <PageContainer>
+      <button type="button" className="back-link" onClick={() => navigate(-1)}>
+        Back to events
+      </button>
 
-      <h1 className="page-title" style={{ marginBottom: '0.5rem' }}>{event.title}</h1>
-      <p className="text-secondary mb-2">
-        <span className={`badge ${event.status === 'Published' ? 'badge-success' : 'badge-info'}`}>{event.status}</span>
-        {' · '}
-        <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
-      </p>
-
-      <table className="detail-table">
-        <tbody>
-          <tr><td className="detail-label">Organizer</td><td className="detail-value">{getOrganizerName(event.organizer)}</td></tr>
-          <tr><td className="detail-label">Start Date (UTC+5:30)</td><td className="detail-value">{formatDate(event.startDate)}</td></tr>
-          <tr><td className="detail-label">End Date (UTC+5:30)</td><td className="detail-value">{formatDate(event.endDate)}</td></tr>
-          <tr><td className="detail-label">Registration Deadline (UTC+5:30)</td><td className="detail-value">{formatDate(event.registrationDeadline)}</td></tr>
-          <tr><td className="detail-label">Registration Fee</td><td className="detail-value">{event.registrationFee != null ? `₹${event.registrationFee}` : '—'}</td></tr>
-          <tr><td className="detail-label">Eligibility</td><td className="detail-value">{event.eligibility || '—'}</td></tr>
-          <tr><td className="detail-label">Tags</td><td className="detail-value">{(event.tags || []).join(', ') || '—'}</td></tr>
-          <tr><td className="detail-label">Registrations</td><td className="detail-value">{registrationCount}{event.registrationLimit ? ` / ${event.registrationLimit}` : ''}</td></tr>
-        </tbody>
-      </table>
-
-      <h3 className="page-subtitle">Description</h3>
-      <p style={{ whiteSpace: 'pre-wrap', marginBottom: '1.5rem' }}>{event.description || '—'}</p>
-
-      {event.eventType === 'Merchandise' && variants.length > 0 && (
-        <>
-          <h3 className="page-subtitle">Merchandise Variants</h3>
-          <div className="table-wrapper mb-2">
-            <table className="table">
-              <thead><tr><th>Variant</th><th>Price</th><th>Stock</th></tr></thead>
-              <tbody>
-                {variants.map((v, i) => (
-                  <tr key={i}>
-                    <td>{getVariantLabel(v)}</td>
-                    <td>₹{v.price ?? event.registrationFee ?? 0}</td>
-                    <td>{getVariantStock(v)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-
-      {event.eventType === 'Merchandise' && Object.keys(merchandiseDetails).length > 0 && variants.length === 0 && (
-        <>
-          <h3 className="page-subtitle">Merchandise Details</h3>
-          <pre style={{ background: '#f1f5f9', padding: '1rem', borderRadius: 'var(--radius)', fontSize: '0.85rem' }}>
-            {JSON.stringify(merchandiseDetails, null, 2)}
-          </pre>
-        </>
-      )}
-
-      <div className="mt-3">
-        {isRegistered && (
-          <>
-            <div className="alert alert-success">
-              ✓ You are registered for this event.
-              {isPaidEvent && (
-                <span>
-                  {' '}Payment approval status:{' '}
-                  <strong>{paymentApprovalStatus || 'Pending'}</strong>
-                </span>
-              )}
+      <div className="detail-layout">
+        {/* Left Main Content */}
+        <div style={{ minWidth: 0 }}>
+          <div className="card mb-2">
+            <div className="flex items-center gap-2 mb-1">
+              <StatusDot label={event.status} tone={getEventTone(event.status)} />
+              <span className="badge">{event.eventType}</span>
             </div>
-            {event.startDate && event.endDate && (
-              <div className="action-box mt-2">
-                <h4>Add to Calendar</h4>
-                <div className="flex" style={{ gap: '0.75rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => downloadICS(event, currentRegistration)}
-                  >
-                    ⬇ Download .ics
-                  </button>
-                  <a
-                    href={googleCalendarUrl(event)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-outline"
-                  >
-                    📅 Google Calendar
-                  </a>
-                  <a
-                    href={outlookCalendarUrl(event)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-outline"
-                  >
-                    📅 Outlook
-                  </a>
-                </div>
+            <h1 className="page-title" style={{ marginBottom: '0.75rem' }}>{event.title}</h1>
+            <p className="detail-prose">{event.description || 'No description provided.'}</p>
+
+            {event.tags?.length > 0 && (
+              <div className="flex flex-wrap gap-1 mt-2">
+                {event.tags.map((tag) => (
+                  <span key={tag} className="badge">{tag}</span>
+                ))}
               </div>
             )}
-          </>
-        )}
+          </div>
 
-        {canRegister && (
-          <div className="action-box">
-            <h4>Register</h4>
+          {event.eventType === 'Merchandise' && variants.length > 0 && (
+            <div className="mb-2">
+              <h2 className="page-subtitle" style={{ marginTop: '1.25rem' }}>Available variants</h2>
+              <div className="table-wrapper">
+                <table className="table">
+                  <thead><tr><th>Variant</th><th>Price</th><th>Stock</th></tr></thead>
+                  <tbody>
+                    {variants.map((v, i) => (
+                      <tr key={i}>
+                        <td>{getVariantLabel(v)}</td>
+                        <td>₹{v.price ?? event.registrationFee ?? 0}</td>
+                        <td>{getVariantStock(v)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
-            {event.eventType === 'Normal' && event.customFormSchema?.length > 0 && (
-              <fieldset style={{ marginBottom: '1rem' }}>
-                <legend>Registration Form</legend>
-                {[...event.customFormSchema]
-                  .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-                  .map((field, fieldIndex) => (
-                    <div className="form-group" key={`${field.label}-${fieldIndex}`}>
-                      <label className="form-label">
-                        {field.label}{field.required && <span className="form-required"> *</span>}
-                      </label>
-                      {field.fieldType === 'text' && (
-                        <input className="input" value={formResponses[field.label] || ''}
-                          onChange={(e) => handleFormChange(field.label, e.target.value)} required={field.required} />
-                      )}
-                      {field.fieldType === 'dropdown' && (
-                        <select className="select" value={formResponses[field.label] || ''}
-                          onChange={(e) => handleFormChange(field.label, e.target.value)} required={field.required}>
-                          <option value="">Select…</option>
-                          {(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                        </select>
-                      )}
-                      {field.fieldType === 'checkbox' && (
-                        (field.options || []).length > 0 ? (
+          {canRegister && (
+            <div className="action-box">
+              <h4>{event.eventType === 'Merchandise' ? 'Place merchandise order' : 'Register for event'}</h4>
+
+              {event.eventType === 'Normal' && event.customFormSchema?.length > 0 && (
+                <fieldset>
+                  <legend>Registration form</legend>
+                  {[...event.customFormSchema]
+                    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+                    .map((field, fieldIndex) => (
+                      <div className="form-group" key={`${field.label}-${fieldIndex}`}>
+                        <label className="form-label">
+                          {field.label}{field.required && <span className="form-required"> *</span>}
+                        </label>
+                        {field.fieldType === 'text' && (
+                          <input className="input" value={formResponses[field.label] || ''}
+                            onChange={(e) => handleFormChange(field.label, e.target.value)} required={field.required} />
+                        )}
+                        {field.fieldType === 'dropdown' && (
+                          <select className="select" value={formResponses[field.label] || ''}
+                            onChange={(e) => handleFormChange(field.label, e.target.value)} required={field.required}>
+                            <option value="">Select…</option>
+                            {(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                          </select>
+                        )}
+                        {field.fieldType === 'checkbox' && (
+                          (field.options || []).length > 0 ? (
+                            <div style={{ display: 'grid', gap: '0.5rem' }}>
+                              {(field.options || []).map((opt) => (
+                                <label className="checkbox-label" key={`${field.label}-${opt}`}>
+                                  <input
+                                    type="checkbox"
+                                    checked={Array.isArray(formResponses[field.label]) && formResponses[field.label].includes(opt)}
+                                    onChange={(e) => handleCheckboxOptionChange(field.label, opt, e.target.checked)}
+                                  />
+                                  {opt}
+                                </label>
+                              ))}
+                            </div>
+                          ) : (
+                            <label className="checkbox-label">
+                              <input type="checkbox" checked={!!formResponses[field.label]}
+                                onChange={(e) => handleFormChange(field.label, e.target.checked)} />
+                              Yes
+                            </label>
+                          )
+                        )}
+                        {field.fieldType === 'textarea' && (
+                          <textarea className="textarea" value={formResponses[field.label] || ''}
+                            onChange={(e) => handleFormChange(field.label, e.target.value)} required={field.required} />
+                        )}
+                        {field.fieldType === 'number' && (
+                          <input className="input" type="number" value={formResponses[field.label] ?? ''}
+                            onChange={(e) => handleFormChange(field.label, e.target.value)} required={field.required} />
+                        )}
+                        {field.fieldType === 'radio' && (
                           <div style={{ display: 'grid', gap: '0.5rem' }}>
                             {(field.options || []).map((opt) => (
-                              <label className="checkbox-label" key={`${field.label}-${opt}`}>
+                              <label key={`${field.label}-${opt}`} className="checkbox-label">
                                 <input
-                                  type="checkbox"
-                                  checked={Array.isArray(formResponses[field.label]) && formResponses[field.label].includes(opt)}
-                                  onChange={(e) => handleCheckboxOptionChange(field.label, opt, e.target.checked)}
+                                  type="radio"
+                                  name={`radio-${field.label}`}
+                                  value={opt}
+                                  checked={formResponses[field.label] === opt}
+                                  onChange={(e) => handleFormChange(field.label, e.target.value)}
                                 />
                                 {opt}
                               </label>
                             ))}
                           </div>
-                        ) : (
-                          <label className="checkbox-label">
-                            <input type="checkbox" checked={!!formResponses[field.label]}
-                              onChange={(e) => handleFormChange(field.label, e.target.checked)} />
-                            Yes
-                          </label>
-                        )
-                      )}
-                      {field.fieldType === 'textarea' && (
-                        <textarea className="textarea" value={formResponses[field.label] || ''}
-                          onChange={(e) => handleFormChange(field.label, e.target.value)} required={field.required} />
-                      )}
-                      {field.fieldType === 'number' && (
-                        <input className="input" type="number" value={formResponses[field.label] ?? ''}
-                          onChange={(e) => handleFormChange(field.label, e.target.value)} required={field.required} />
-                      )}
-                      {field.fieldType === 'radio' && (
-                        <div style={{ display: 'grid', gap: '0.5rem' }}>
-                          {(field.options || []).map((opt) => (
-                            <label key={`${field.label}-${opt}`} className="checkbox-label">
-                              <input
-                                type="radio"
-                                name={`radio-${field.label}`}
-                                value={opt}
-                                checked={formResponses[field.label] === opt}
-                                onChange={(e) => handleFormChange(field.label, e.target.value)}
-                              />
-                              {opt}
-                            </label>
-                          ))}
-                        </div>
-                      )}
-                      {field.fieldType === 'file' && (
-                        <input
-                          className="input"
-                          type="file"
-                          onChange={(e) => handleFormChange(field.label, e.target.files?.[0]?.name || '')}
-                        />
-                      )}
-                    </div>
-                  ))}
-              </fieldset>
-            )}
+                        )}
+                        {field.fieldType === 'file' && (
+                          <input
+                            className="input"
+                            type="file"
+                            onChange={(e) => handleFormChange(field.label, e.target.files?.[0]?.name || '')}
+                          />
+                        )}
+                      </div>
+                    ))}
+                </fieldset>
+              )}
 
-            {event.eventType === 'Merchandise' && (
-              <div className="mb-2">
-                {variants.length > 0 && (
+              {event.eventType === 'Merchandise' && (
+                <div className="mb-2">
+                  {variants.length > 0 && (
+                    <div className="form-group">
+                      <label className="form-label">Variant</label>
+                      <select className="select" value={selectedVariant}
+                        onChange={(e) => setSelectedVariant(e.target.value)} required>
+                        <option value="">Select variant…</option>
+                        {variants.map((v, i) => <option key={i} value={String(i)}>{getVariantLabel(v)}</option>)}
+                      </select>
+                    </div>
+                  )}
                   <div className="form-group">
-                    <label className="form-label">Variant</label>
-                    <select className="select" value={selectedVariant}
-                      onChange={(e) => setSelectedVariant(e.target.value)} required>
-                      <option value="">Select variant…</option>
-                      {variants.map((v, i) => <option key={i} value={String(i)}>{getVariantLabel(v)}</option>)}
-                    </select>
+                    <label className="form-label">Quantity</label>
+                    <input className="input" type="number" min={1} value={quantity}
+                      onChange={(e) => setQuantity(e.target.value)} style={{ width: '110px' }} />
                   </div>
-                )}
-                <div className="form-group">
-                  <label className="form-label">Quantity</label>
-                  <input className="input" type="number" min={1} value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)} style={{ width: 100 }} />
                 </div>
+              )}
+
+              <button type="button" className="btn btn-primary" onClick={handleRegister} disabled={registering}>
+                {registering ? 'Registering…' : 'Register for event'}
+              </button>
+            </div>
+          )}
+
+          {showPaymentProofUpload && (
+            <div className="action-box">
+              <h4>Upload payment proof</h4>
+              {currentRegistration?.paymentProofUrl && (
+                <p className="text-secondary mb-1" style={{ fontSize: '0.875rem' }}>
+                  Existing proof uploaded. Upload a new image to replace it.
+                </p>
+              )}
+              <div className="form-group">
+                <label className="form-label">Payment receipt image</label>
+                <input
+                  className="input"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setPaymentProofFile(e.target.files?.[0] || null)}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleUploadPaymentProof}
+                disabled={uploadingProof}
+              >
+                {uploadingProof ? 'Uploading…' : 'Upload proof'}
+              </button>
+              {paymentProofError && <div className="alert alert-error mt-2">{paymentProofError}</div>}
+              {paymentProofSuccess && <div className="alert alert-success mt-2">{paymentProofSuccess}</div>}
+            </div>
+          )}
+
+          {regError && <div className="alert alert-error mt-2">{regError}</div>}
+          {regSuccess && <div className="alert alert-success mt-2">{regSuccess}</div>}
+
+          {event.status !== 'Draft' && (
+            <DiscussionForum
+              eventId={id}
+              isOrganizer={false}
+              isRegistered={isRegistered}
+            />
+          )}
+        </div>
+
+        {/* Sticky Right Summary Rail */}
+        <aside className="detail-sidebar">
+          <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '1rem' }}>Event summary</h2>
+          <div className="detail-kv-list">
+            <div className="detail-kv-row"><span className="detail-kv-label">Organizer</span><span className="detail-kv-value">{getOrganizerName(event.organizer)}</span></div>
+            <div className="detail-kv-row"><span className="detail-kv-label">Starts (IST)</span><span className="detail-kv-value">{formatDate(event.startDate)}</span></div>
+            <div className="detail-kv-row"><span className="detail-kv-label">Ends (IST)</span><span className="detail-kv-value">{formatDate(event.endDate)}</span></div>
+            <div className="detail-kv-row"><span className="detail-kv-label">Deadline (IST)</span><span className="detail-kv-value">{formatDate(event.registrationDeadline)}</span></div>
+            <div className="detail-kv-row"><span className="detail-kv-label">Eligibility</span><span className="detail-kv-value">{event.eligibility || '—'}</span></div>
+            <div className="detail-kv-row"><span className="detail-kv-label">Fee</span><span className="detail-kv-value">{Number(event.registrationFee || 0) > 0 ? `₹${event.registrationFee}` : 'Free'}</span></div>
+          </div>
+
+          <div className="mb-2">
+            <div className="flex" style={{ justifyContent: 'space-between', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+              <span>Capacity</span>
+              <span>{registrationCount}{event.registrationLimit ? ` / ${event.registrationLimit}` : ''}</span>
+            </div>
+            {event.registrationLimit > 0 && (
+              <div className="capacity-bar-track">
+                <div className="capacity-bar-fill" style={{ width: `${capacityPct}%` }} />
               </div>
             )}
-
-            <button type="button" className="btn btn-primary" onClick={handleRegister} disabled={registering}>
-              {registering ? 'Registering…' : 'Register'}
-            </button>
           </div>
-        )}
 
-        {deadlinePassed && !isRegistered && <p className="text-muted mt-2">Registration deadline has passed.</p>}
-        {limitReached && !isRegistered && <p className="text-muted mt-2">This event is full.</p>}
-        {showPaymentProofUpload && (
-          <div className="action-box mt-2">
-            <h4>Upload Payment Proof</h4>
-            {currentRegistration?.paymentProofUrl && (
-              <p className="text-secondary" style={{ marginBottom: '0.75rem' }}>
-                Existing proof uploaded. Upload a new image to replace it.
-              </p>
-            )}
-            <div className="form-group">
-              <label className="form-label">Payment Screenshot / Receipt</label>
-              <input
-                className="input"
-                type="file"
-                accept="image/*"
-                onChange={(e) => setPaymentProofFile(e.target.files?.[0] || null)}
-              />
+          {isRegistered ? (
+            <div className="mt-2">
+              <div className="alert alert-success" style={{ marginBottom: '0.75rem' }}>
+                <div><strong>Registered</strong></div>
+                {isPaidEvent && (
+                  <div style={{ fontSize: '0.82rem', marginTop: '0.2rem' }}>
+                    Payment status: <strong>{paymentApprovalStatus || 'Pending'}</strong>
+                  </div>
+                )}
+              </div>
+              {event.startDate && event.endDate && (
+                <div>
+                  <p className="form-label mb-1">Add to calendar</p>
+                  <div className="btn-group">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline"
+                      onClick={() => downloadICS(event, currentRegistration)}
+                    >
+                      .ics
+                    </button>
+                    <a
+                      href={googleCalendarUrl(event)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-sm btn-outline"
+                    >
+                      Google
+                    </a>
+                    <a
+                      href={outlookCalendarUrl(event)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-sm btn-outline"
+                    >
+                      Outlook
+                    </a>
+                  </div>
+                </div>
+              )}
             </div>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleUploadPaymentProof}
-              disabled={uploadingProof}
-            >
-              {uploadingProof ? 'Uploading…' : 'Upload Proof'}
-            </button>
-            {paymentProofError && <div className="alert alert-error mt-2">{paymentProofError}</div>}
-            {paymentProofSuccess && <div className="alert alert-success mt-2">{paymentProofSuccess}</div>}
-          </div>
-        )}
-        {regError && <div className="alert alert-error mt-2">{regError}</div>}
-        {regSuccess && <div className="alert alert-success mt-2">{regSuccess}</div>}
+          ) : (
+            <>
+              {deadlinePassed && <p className="text-muted mt-2" style={{ fontSize: '0.875rem' }}>Registration deadline has passed.</p>}
+              {limitReached && !deadlinePassed && <p className="text-muted mt-2" style={{ fontSize: '0.875rem' }}>Registration limit reached.</p>}
+            </>
+          )}
+        </aside>
       </div>
-
-      {/* Discussion Forum */}
-      {event.status !== 'Draft' && (
-        <div className="mt-3">
-          <DiscussionForum
-            eventId={id}
-            isOrganizer={false}
-            isRegistered={isRegistered}
-          />
-        </div>
-      )}
     </PageContainer>
   );
 }

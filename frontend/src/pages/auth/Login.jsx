@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
+import logoImg from '../../assets/logo.png';
 
 function Login() {
   const [email, setEmail] = useState('');
@@ -43,8 +44,13 @@ function Login() {
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <h1 className="auth-title">Welcome Back</h1>
-        <p className="auth-subtitle">Sign in to with your email</p>
+        <div className="auth-brand">
+          <img src={logoImg} alt="Felicity" className="navbar-logo" />
+          <span>Felicity</span>
+        </div>
+
+        <h1 className="auth-title">Sign in</h1>
+        <p className="auth-subtitle">Enter your email and password to continue.</p>
 
         {error && <div className="alert alert-error" role="alert">{error}</div>}
 
@@ -57,7 +63,7 @@ function Login() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder="you@iiit.ac.in"
               required
             />
           </div>
@@ -73,13 +79,13 @@ function Login() {
               required
             />
           </div>
-          <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '0.5rem' }}>
-            Login
+          <button type="submit" className="btn btn-primary mt-1" style={{ width: '100%' }}>
+            Sign in
           </button>
         </form>
 
         <p className="auth-footer">
-          Don't have an account? <Link to="/register">Register</Link>
+          No account? <Link to="/register">Register as participant</Link>
         </p>
       </div>
     </div>

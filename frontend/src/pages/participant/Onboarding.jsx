@@ -58,17 +58,24 @@ export default function Onboarding() {
   if (loading) return <Spinner />;
 
   return (
-    <PageContainer title="Complete Your Onboarding" width="narrow">
+    <PageContainer
+      title="Set up your preferences"
+      description="Choose topics and clubs you want prioritized when browsing events."
+      width="narrow"
+    >
       <ErrorBanner message={error} />
 
       <form onSubmit={handleSubmit}>
         <fieldset className="mb-2">
-          <legend>Select Your Interests</legend>
+          <legend>Areas of interest</legend>
           <div className="checkbox-group">
             {INTEREST_OPTIONS.map((interest) => (
               <label key={interest} className="checkbox-label">
-                <input type="checkbox" checked={interests.includes(interest)}
-                  onChange={() => toggleInterest(interest)} />
+                <input
+                  type="checkbox"
+                  checked={interests.includes(interest)}
+                  onChange={() => toggleInterest(interest)}
+                />
                 {interest}
               </label>
             ))}
@@ -76,16 +83,22 @@ export default function Onboarding() {
         </fieldset>
 
         <fieldset className="mb-2">
-          <legend>Follow Clubs / Organizers</legend>
+          <legend>Clubs and organizers to follow</legend>
           {organizers.length === 0 ? (
-            <p className="text-muted">No organizers available.</p>
+            <p className="text-muted">No organizers available yet.</p>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div style={{ display: 'grid', gap: '0.55rem' }}>
               {organizers.map((org) => (
                 <label key={org.id} className="checkbox-label">
-                  <input type="checkbox" checked={followedClubs.includes(org.id)}
-                    onChange={() => toggleClub(org.id)} />
-                  <span><strong>{org.organizationName}</strong>{org.category ? ` — ${org.category}` : ''}</span>
+                  <input
+                    type="checkbox"
+                    checked={followedClubs.includes(org.id)}
+                    onChange={() => toggleClub(org.id)}
+                  />
+                  <span>
+                    <strong>{org.organizationName}</strong>
+                    {org.category ? <span className="text-secondary"> ({org.category})</span> : ''}
+                  </span>
                 </label>
               ))}
             </div>
@@ -93,7 +106,7 @@ export default function Onboarding() {
         </fieldset>
 
         <button type="submit" className="btn btn-primary" disabled={submitting}>
-          {submitting ? 'Saving…' : 'Complete Onboarding'}
+          {submitting ? 'Saving preferences…' : 'Save preferences'}
         </button>
       </form>
     </PageContainer>

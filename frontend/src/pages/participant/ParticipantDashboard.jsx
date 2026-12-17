@@ -6,7 +6,7 @@ import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
 import PageContainer from '../../components/ui/PageContainer';
-import Card from '../../components/ui/Card';
+import StatusDot from '../../components/ui/StatusDot';
 import { downloadICS, googleCalendarUrl, outlookCalendarUrl } from '../../utils/calendar';
 
 function formatUtcPlus530DateTime(value) {
@@ -24,13 +24,38 @@ function formatUtcPlus530DateTime(value) {
   }).format(date);
 }
 
-function formatDate(dateStr) {
-  return formatUtcPlus530DateTime(dateStr);
+function getDateChipParts(value) {
+  if (!value) return { month: 'TBA', day: '—' };
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { month: 'TBA', day: '—' };
+  const parts = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    month: 'short',
+    day: '2-digit',
+  }).formatToParts(date);
+  const month = parts.find((p) => p.type === 'month')?.value || '—';
+  const day = parts.find((p) => p.type === 'day')?.value || '—';
+  return { month, day };
 }
 
 function getOrganizerName(organizer) {
   if (!organizer) return '—';
   return organizer.organizerProfile?.organizationName || organizer.email || '—';
+}
+
+function getRegistrationTone(reg, ev) {
+  if (reg.status === 'Cancelled' || reg.status === 'Rejected') return 'danger';
+  if (ev.eventType === 'Merchandise' && reg.paymentApprovalStatus === 'Pending') return 'warning';
+  if (ev.eventType === 'Merchandise' && reg.paymentApprovalStatus === 'Rejected') return 'danger';
+  if (reg.status === 'Completed' || reg.status === 'Registered') return 'success';
+  return 'info';
+}
+
+function getRegistrationLabel(reg, ev) {
+  if (ev.eventType === 'Merchandise' && reg.paymentApprovalStatus && reg.paymentApprovalStatus !== 'Approved') {
+    return `Payment ${reg.paymentApprovalStatus.toLowerCase()}`;
+  }
+  return reg.status || 'Registered';
 }
 
 const TABS = [
@@ -45,45 +70,29 @@ function TicketPreviewModal({ reg, participantName, onClose }) {
   const ev = reg.event || {};
 
   function handleDownload() {
-    // Build a simple HTML ticket and convert to downloadable image via canvas
     const canvas = document.createElement('canvas');
     const scale = 2;
     canvas.width = 420 * scale;
     canvas.height = 520 * scale;
     const ctx = canvas.getContext('2d');
     ctx.scale(scale, scale);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, 420, 520);
-    ctx.fillStyle = '#4f46e5';
+    ctx.fillStyle = '#18181b';
     ctx.fillRect(0, 0, 420, 56);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 20px Arial';
-    ctx.fillText('Event Ticket', 24, 37);
-    ctx.fillStyle = '#333';
-    ctx.font = 'bold 16px Arial';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 18px Inter, Arial, sans-serif';
+    ctx.fillText('Felicity Event Pass', 24, 35);
+    ctx.fillStyle = '#18181b';
+    ctx.font = 'bold 16px Inter, Arial, sans-serif';
     ctx.fillText(ev.title || '—', 24, 90);
-    ctx.font = '14px Arial';
-    ctx.fillStyle = '#555';
+    ctx.font = '14px Inter, Arial, sans-serif';
+    ctx.fillStyle = '#52525b';
     ctx.fillText(`Participant: ${participantName}`, 24, 120);
     ctx.fillText(`Ticket ID: ${reg.ticketId || '—'}`, 24, 148);
     ctx.fillText(`Status: ${reg.status || '—'}`, 24, 176);
-    if (ev.startDate) ctx.fillText(`Start: ${new Date(ev.startDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`, 24, 204);
-
-    if (reg.qrCode) {
-      const img = new Image();
-      img.onload = () => {
-        ctx.drawImage(img, 110, 230, 200, 200);
-        ctx.font = '11px Arial';
-        ctx.fillStyle = '#999';
-        ctx.fillText('Felicity Event Management System', 110, 460);
-        triggerDownload(canvas);
-      };
-      img.src = reg.qrCode;
-    } else {
-      ctx.font = '11px Arial';
-      ctx.fillStyle = '#999';
-      ctx.fillText('Felicity Event Management System', 110, 460);
-      triggerDownload(canvas);
+    if (ev.startDate) {
+      ctx.fillText(`Start: ${new Date(ev.startDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`, 24, 204);
     }
 
     function triggerDownload(c) {
@@ -94,31 +103,52 @@ function TicketPreviewModal({ reg, participantName, onClose }) {
       link.click();
       document.body.removeChild(link);
     }
+
+    if (reg.qrCode) {
+      const img = new Image();
+      img.onload = () => {
+        ctx.drawImage(img, 110, 230, 200, 200);
+        ctx.font = '11px Inter, Arial, sans-serif';
+        ctx.fillStyle = '#71717a';
+        ctx.fillText('Felicity Event Management System', 110, 460);
+        triggerDownload(canvas);
+      };
+      img.src = reg.qrCode;
+    } else {
+      ctx.font = '11px Inter, Arial, sans-serif';
+      ctx.fillStyle = '#71717a';
+      ctx.fillText('Felicity Event Management System', 110, 460);
+      triggerDownload(canvas);
+    }
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div className="card" style={{ width: '420px', maxWidth: '95vw', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ background: '#4f46e5', margin: '-1.25rem -1.25rem 1rem', padding: '1rem 1.25rem', borderRadius: '8px 8px 0 0' }}>
-          <h3 style={{ color: '#fff', margin: 0, fontSize: '1.15rem' }}>Ticket Preview</h3>
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center mb-2" style={{ justifyContent: 'space-between' }}>
+          <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>Event pass</h3>
+          <button type="button" className="btn btn-sm btn-outline" onClick={onClose}>Close</button>
         </div>
-        <p style={{ marginBottom: '0.5rem' }}><strong>Event:</strong> {ev.title || '—'}</p>
-        <p style={{ marginBottom: '0.5rem' }}><strong>Participant:</strong> {participantName}</p>
-        <p style={{ marginBottom: '0.5rem' }}><strong>Ticket ID:</strong> <code>{reg.ticketId || '—'}</code></p>
-        <p style={{ marginBottom: '0.5rem' }}><strong>Status:</strong> <span className={`badge ${reg.status === 'Registered' ? 'badge-success' : 'badge-info'}`}>{reg.status || '—'}</span></p>
-        {ev.startDate && <p style={{ marginBottom: '0.5rem' }}><strong>Start:</strong> {new Date(ev.startDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</p>}
-        <div style={{ textAlign: 'center', margin: '1rem 0' }}>
-          {reg.qrCode ? (
-            <img src={reg.qrCode} alt="QR Code" width={180} height={180} style={{ border: '1px solid #ddd', borderRadius: '8px' }} />
-          ) : (
-            <p style={{ color: '#999' }}>QR Code not available</p>
+        <div className="detail-kv-list" style={{ marginBottom: '1rem' }}>
+          <div className="detail-kv-row"><span className="detail-kv-label">Event</span><span className="detail-kv-value">{ev.title || '—'}</span></div>
+          <div className="detail-kv-row"><span className="detail-kv-label">Participant</span><span className="detail-kv-value">{participantName}</span></div>
+          <div className="detail-kv-row"><span className="detail-kv-label">Ticket ID</span><span className="detail-kv-value"><code>{reg.ticketId || '—'}</code></span></div>
+          <div className="detail-kv-row"><span className="detail-kv-label">Status</span><span className="detail-kv-value"><StatusDot label={reg.status || '—'} tone={getRegistrationTone(reg, ev)} /></span></div>
+          {ev.startDate && (
+            <div className="detail-kv-row"><span className="detail-kv-label">Starts (IST)</span><span className="detail-kv-value">{formatUtcPlus530DateTime(ev.startDate)}</span></div>
           )}
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem' }}>
+        <div style={{ textAlign: 'center', padding: '1rem', background: 'var(--bg-canvas)', borderRadius: 'var(--radius)', border: '1px solid var(--border)' }}>
+          {reg.qrCode ? (
+            <img src={reg.qrCode} alt={`QR pass for ${reg.ticketId}`} width={180} height={180} style={{ borderRadius: '4px' }} />
+          ) : (
+            <p className="text-muted">QR code not available</p>
+          )}
+        </div>
+        <div className="flex mt-2" style={{ justifyContent: 'flex-end', gap: '0.5rem' }}>
           <button type="button" className="btn btn-primary" onClick={handleDownload} disabled={!reg.ticketId}>
-            Download Ticket
+            Download pass
           </button>
-          <button type="button" className="btn btn-outline" onClick={onClose}>Close</button>
         </div>
       </div>
     </div>
@@ -136,17 +166,13 @@ export default function ParticipantDashboard() {
 
   useEffect(() => {
     api.get('/participants/dashboard')
-      .then((res) => {
-        console.log('Participant Dashboard response:', res.data);
-        setDashboard(res.data);
-      })
+      .then((res) => setDashboard(res.data))
       .catch((err) => setError(err.response?.data?.message || 'Failed to load dashboard.'))
       .finally(() => setLoading(false));
   }, []);
 
   const rawItems = dashboard[tab] || [];
 
-  // Client-side search filter across event title and organizer name
   const items = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return rawItems;
@@ -166,121 +192,124 @@ export default function ParticipantDashboard() {
   if (error) return <ErrorBanner message={error} />;
 
   return (
-    <PageContainer title={user?.displayName ? `Welcome back, ${user.displayName}!` : 'My Dashboard'}>
-      <div className="tabs">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => { setTab(t.key); setSearch(''); }}
-            className={`tab${tab === t.key ? ' active' : ''}`}
-          >
-            {t.label} ({(dashboard[t.key] || []).length})
-          </button>
-        ))}
-      </div>
+    <PageContainer
+      title="My registrations"
+      description="View your upcoming events, entry passes, and calendar exports."
+      actions={<Link to="/participant/events" className="btn btn-primary">Browse events</Link>}
+    >
+      <div className="flex items-center flex-wrap" style={{ justifyContent: 'space-between', gap: '1rem', borderBottom: '1px solid var(--border)', marginBottom: '1.25rem' }}>
+        <div className="tabs" style={{ marginBottom: 0, borderBottom: 'none' }}>
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => { setTab(t.key); setSearch(''); }}
+              className={`tab${tab === t.key ? ' active' : ''}`}
+            >
+              {t.label} ({(dashboard[t.key] || []).length})
+            </button>
+          ))}
+        </div>
 
-      <div className="filter-bar" style={{ marginBottom: '1rem' }}>
-        <input
-          className="input"
-          type="text"
-          placeholder="Search by event or organizer…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          style={{ maxWidth: '360px' }}
-        />
-        {search && (
-          <button type="button" className="btn btn-outline" onClick={() => setSearch('')}>
-            Clear
-          </button>
-        )}
+        <div className="flex items-center gap-1" style={{ paddingBottom: '0.45rem' }}>
+          <input
+            className="input"
+            type="text"
+            placeholder="Filter by event or club…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ width: '230px', minHeight: '34px' }}
+          />
+          {search && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setSearch('')}>
+              Clear
+            </button>
+          )}
+        </div>
       </div>
 
       {items.length === 0 ? (
-        <EmptyState message={search ? 'No registrations match your search.' : 'No registrations in this category.'} />
+        <EmptyState
+          message={search ? 'No registrations match your filter.' : 'No registrations in this category yet.'}
+          action={!search ? <Link to="/participant/events" className="btn btn-outline btn-sm">Explore events</Link> : null}
+        />
       ) : (
-        <div className="stat-grid">
+        <div className="agenda-list">
           {items.map((reg) => {
             const ev = reg.event || {};
+            const dateParts = getDateChipParts(ev.startDate || reg.registrationDate);
             const canAddToCalendar = ev._id && ev.startDate && ev.endDate &&
               reg.status === 'Registered' &&
               !['Completed', 'Cancelled', 'Rejected'].includes(ev.status);
-            return (
-              <Link to={`/participant/events/${ev._id || ''}`} key={reg.ticketId || reg._id} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
-              <Card style={{ cursor: 'pointer', transition: 'box-shadow 0.2s', position: 'relative' }} className="card-hover">
-                <div className="flex items-center" style={{ justifyContent: 'space-between', gap: '0.75rem' }}>
-                  <strong>{ev.title || '—'}</strong>
-                  <span className={`badge ${ev.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{ev.eventType || '—'}</span>
-                </div>
-                <p className="mt-1"><strong>Organizer:</strong> {getOrganizerName(ev.organizer)}</p>
-                <p className="mt-1"><strong>Ticket ID:</strong> <code>{reg.ticketId || '—'}</code></p>
-                <p className="mt-1">
-                  <strong>Status:</strong>{' '}
-                  <span className={`badge ${reg.status === 'Registered' ? 'badge-success' : reg.status === 'Cancelled' ? 'badge-danger' : 'badge-info'}`}>{reg.status || '—'}</span>
-                </p>
-                {ev.startDate && (
-                  <p className="mt-1"><strong>Start:</strong> {formatDate(ev.startDate)}</p>
-                )}
-                {ev.eventType === 'Merchandise' && (
-                  <p className="mt-1">
-                    <strong>Payment Approval:</strong>{' '}
-                    <span className={`badge ${reg.paymentApprovalStatus === 'Approved' ? 'badge-success' : reg.paymentApprovalStatus === 'Rejected' ? 'badge-danger' : 'badge-warning'}`}>
-                      {reg.paymentApprovalStatus || 'Pending'}
-                    </span>
-                  </p>
-                )}
-                <p className="mt-1"><strong>Registered On (UTC+5:30):</strong> {formatDate(reg.registrationDate)}</p>
-                <p className="mt-1"><strong>QR:</strong></p>
-                {reg.qrCode ? (
-                  <img src={reg.qrCode} alt="QR" width={64} height={64} />
-                ) : '—'}
-                {reg.ticketId && (
-                  <div className="mt-1">
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      style={{ fontSize: '0.78rem', padding: '0.3rem 0.6rem' }}
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPreviewReg(reg); }}
-                    >
-                      View Ticket
-                    </button>
-                  </div>
-                )}
 
-                {canAddToCalendar && (
-                  <div className="mt-2" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }} onClick={(e) => e.preventDefault()}>
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      style={{ fontSize: '0.78rem', padding: '0.3rem 0.6rem' }}
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); downloadICS(ev, reg); }}
-                    >
-                      ⬇ .ics
-                    </button>
-                    <a
-                      href={googleCalendarUrl(ev)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-outline"
-                      style={{ fontSize: '0.78rem', padding: '0.3rem 0.6rem' }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      📅 Google
-                    </a>
-                    <a
-                      href={outlookCalendarUrl(ev)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-outline"
-                      style={{ fontSize: '0.78rem', padding: '0.3rem 0.6rem' }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      📅 Outlook
-                    </a>
+            return (
+              <div className="agenda-row agenda-row-interactive" key={reg.ticketId || reg._id}>
+                <div className="agenda-main">
+                  <div className="date-chip" aria-hidden="true">
+                    <div className="date-chip-month">{dateParts.month}</div>
+                    <div className="date-chip-day">{dateParts.day}</div>
                   </div>
-                )}
-              </Card>
-              </Link>
+                  <div style={{ minWidth: 0 }}>
+                    <Link
+                      to={`/participant/events/${ev._id || ''}`}
+                      className="agenda-title"
+                      style={{ display: 'inline-block', color: 'var(--ink)' }}
+                    >
+                      {ev.title || '—'}
+                    </Link>
+                    <div className="agenda-meta">
+                      <span>{getOrganizerName(ev.organizer)}</span>
+                      <span>{ev.eventType || 'Event'}</span>
+                      {ev.startDate && <span>{formatUtcPlus530DateTime(ev.startDate)}</span>}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="agenda-aside">
+                  <StatusDot label={getRegistrationLabel(reg, ev)} tone={getRegistrationTone(reg, ev)} />
+                  {reg.ticketId && <code>{reg.ticketId}</code>}
+
+                  <div className="btn-group">
+                    {reg.ticketId && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline"
+                        onClick={() => setPreviewReg(reg)}
+                      >
+                        View pass
+                      </button>
+                    )}
+                    {canAddToCalendar && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline"
+                          onClick={() => downloadICS(ev, reg)}
+                          title="Download .ics calendar file"
+                        >
+                          .ics
+                        </button>
+                        <a
+                          href={googleCalendarUrl(ev)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-sm btn-outline"
+                        >
+                          Google
+                        </a>
+                        <a
+                          href={outlookCalendarUrl(ev)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-sm btn-outline"
+                        >
+                          Outlook
+                        </a>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
             );
           })}
         </div>
