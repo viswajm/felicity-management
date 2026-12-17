@@ -17,7 +17,6 @@ function getFieldOptions(optionsText) {
   return (optionsText || '').split(',').map((opt) => opt.trim()).filter(Boolean);
 }
 
-
 export default function CreateEvent() {
   const [form, setForm] = useState(initialState);
   const [customFormFields, setCustomFormFields] = useState([]);
@@ -44,13 +43,13 @@ export default function CreateEvent() {
   function moveUp(index) {
     if (index === 0) return;
     setCustomFormFields((prev) => {
-      const next = [...prev];[next[index - 1], next[index]] = [next[index], next[index - 1]]; return next;
+      const next = [...prev]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next;
     });
   }
   function moveDown(index) {
     setCustomFormFields((prev) => {
       if (index === prev.length - 1) return prev;
-      const next = [...prev];[next[index], next[index + 1]] = [next[index + 1], next[index]]; return next;
+      const next = [...prev]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next;
     });
   }
 
@@ -78,7 +77,6 @@ export default function CreateEvent() {
     setError(null);
     setSubmitting(true);
 
-    // Frontend date validation
     const now = new Date();
     const deadline = new Date(istLocalInputToUTCISOString(form.registrationDeadline));
     const start = new Date(istLocalInputToUTCISOString(form.startDate));
@@ -198,10 +196,10 @@ export default function CreateEvent() {
   }
 
   return (
-    <PageContainer title="Create Event" width="narrow">
+    <PageContainer title="Create event" description="New events are saved as drafts until published." width="narrow">
       {error && <div className="alert alert-error">{error}</div>}
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} className="card">
         <div className="form-group">
           <label className="form-label">Title <span className="form-required">*</span></label>
           <input className="input" name="title" value={form.title} onChange={handleChange} required />
@@ -210,9 +208,9 @@ export default function CreateEvent() {
           <label className="form-label">Description <span className="form-required">*</span></label>
           <textarea className="textarea" name="description" value={form.description} onChange={handleChange} required />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+        <div className="form-grid-2">
           <div className="form-group">
-            <label className="form-label">Event Type</label>
+            <label className="form-label">Event type</label>
             <select className="select" name="eventType" value={form.eventType} onChange={handleChange}>
               <option value="Normal">Normal</option>
               <option value="Merchandise">Merchandise</option>
@@ -226,50 +224,50 @@ export default function CreateEvent() {
               <option value="Non-IIIT students only">Non-IIIT students only</option>
             </select>
           </div>
-          <div className="form-group">
-            <label className="form-label">Tags (comma-separated)</label>
-            <input className="input" name="tags" value={form.tags} onChange={(e) => setForm((prev) => ({ ...prev, tags: e.target.value }))} placeholder="Tech, Literature, Arts, Dance etc." />
-          </div>
+        </div>
+        <div className="form-group">
+          <label className="form-label">Tags (comma-separated)</label>
+          <input className="input" name="tags" value={form.tags} onChange={(e) => setForm((prev) => ({ ...prev, tags: e.target.value }))} placeholder="Tech, Literature, Arts, Dance…" />
         </div>
 
         <div className="form-group">
-          <label className="form-label">Registration Deadline (UTC+5:30) <span className="form-required">*</span></label>
+          <label className="form-label">Registration deadline (IST) <span className="form-required">*</span></label>
           <input className="input" type="datetime-local" name="registrationDeadline" value={form.registrationDeadline} onChange={handleChange} required />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+        <div className="form-grid-2">
           <div className="form-group">
-            <label className="form-label">Start Date (UTC+5:30) <span className="form-required">*</span></label>
-            <input className="input" type="datetime-local" name="startDate" value={form.startDate} onChange={(e) => setForm((prev) => ({ ...prev, startDate: e.target.value }))} required />
+            <label className="form-label">Start date (IST) <span className="form-required">*</span></label>
+            <input className="input" type="datetime-local" name="startDate" value={form.startDate} onChange={handleChange} required />
           </div>
           <div className="form-group">
-            <label className="form-label">End Date (UTC+5:30) <span className="form-required">*</span></label>
+            <label className="form-label">End date (IST) <span className="form-required">*</span></label>
             <input className="input" type="datetime-local" name="endDate" value={form.endDate} onChange={handleChange} required />
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+        <div className="form-grid-2">
           <div className="form-group">
-            <label className="form-label">Registration Limit <span className="form-required">*</span></label>
+            <label className="form-label">Registration limit <span className="form-required">*</span></label>
             <input className="input" type="number" name="registrationLimit" value={form.registrationLimit} onChange={handleChange} min="1" required />
           </div>
           <div className="form-group">
-            <label className="form-label">Registration Fee (₹) <span className="form-required">*</span></label>
+            <label className="form-label">Registration fee (₹) <span className="form-required">*</span></label>
             <input className="input" type="number" name="registrationFee" value={form.registrationFee} onChange={handleChange} min="0" required />
           </div>
         </div>
 
         {form.eventType === 'Normal' && (
           <fieldset className="mt-2">
-            <legend>Custom Registration Form</legend>
+            <legend>Custom registration form</legend>
             {customFormFields.map((field, index) => (
-              <div key={index} className="card mb-2" style={{ padding: '1rem' }}>
+              <div key={index} className="card mb-2" style={{ padding: '1rem', background: 'var(--bg-canvas)' }}>
                 <div className="form-group">
-                  <label className="form-label">Field Label</label>
+                  <label className="form-label">Field label</label>
                   <input className="input" value={field.label}
                     onChange={(e) => updateField(index, 'label', e.target.value)} placeholder="Field label" />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.5rem', alignItems: 'end' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.75rem', alignItems: 'end' }}>
                   <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label">Type</label>
+                    <label className="form-label">Field type</label>
                     <select className="select" value={field.fieldType}
                       onChange={(e) => updateField(index, 'fieldType', e.target.value)}>
                       <option value="text">text</option>
@@ -290,26 +288,26 @@ export default function CreateEvent() {
                   <div className="form-group mt-1">
                     <label className="form-label">Options (comma-separated)</label>
                     <input className="input" value={field.options}
-                      onChange={(e) => updateField(index, 'options', e.target.value)} placeholder="e.g. Small, Medium, Large" />
+                      onChange={(e) => updateField(index, 'options', e.target.value)} placeholder="Small, Medium, Large" />
                   </div>
                 )}
 
                 <div className="btn-group mt-1">
-                  <button type="button" className="btn btn-sm btn-outline" onClick={() => moveUp(index)} disabled={index === 0}>↑</button>
-                  <button type="button" className="btn btn-sm btn-outline" onClick={() => moveDown(index)} disabled={index === customFormFields.length - 1}>↓</button>
+                  <button type="button" className="btn btn-sm btn-outline" onClick={() => moveUp(index)} disabled={index === 0}>Move up</button>
+                  <button type="button" className="btn btn-sm btn-outline" onClick={() => moveDown(index)} disabled={index === customFormFields.length - 1}>Move down</button>
                   <button type="button" className="btn btn-sm btn-danger" onClick={() => removeField(index)}>Remove</button>
                 </div>
               </div>
             ))}
-            <button type="button" className="btn btn-outline" onClick={addField}>+ Add Field</button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={addField}>Add field</button>
           </fieldset>
         )}
 
         {form.eventType === 'Merchandise' && (
           <fieldset className="mt-2">
-            <legend>Merchandise Details</legend>
+            <legend>Merchandise details</legend>
             <div className="form-group">
-              <label className="form-label">Item Name <span className="form-required">*</span></label>
+              <label className="form-label">Item name <span className="form-required">*</span></label>
               <input
                 className="input"
                 value={merchandiseDetails.itemName}
@@ -318,7 +316,7 @@ export default function CreateEvent() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Item Description</label>
+              <label className="form-label">Item description</label>
               <textarea
                 className="textarea"
                 value={merchandiseDetails.description}
@@ -326,7 +324,7 @@ export default function CreateEvent() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Purchase Limit Per Participant <span className="form-required">*</span></label>
+              <label className="form-label">Purchase limit per participant <span className="form-required">*</span></label>
               <input
                 className="input"
                 type="number"
@@ -338,37 +336,20 @@ export default function CreateEvent() {
             </div>
 
             {merchandiseDetails.variants.map((variant, index) => (
-              <div key={index} className="card mb-2" style={{ padding: '1rem' }}>
-                <h4 style={{ marginBottom: '0.75rem' }}>Variant {index + 1}</h4>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0 1rem' }}>
+              <div key={index} className="card mb-2" style={{ padding: '1rem', background: 'var(--bg-canvas)' }}>
+                <div style={{ fontWeight: 600, fontSize: '0.875rem', marginBottom: '0.65rem' }}>Variant {index + 1}</div>
+                <div className="form-grid-3">
                   <div className="form-group">
                     <label className="form-label">Size <span className="form-required">*</span></label>
-                    <input
-                      className="input"
-                      value={variant.size}
-                      onChange={(e) => updateVariant(index, 'size', e.target.value)}
-                      required
-                    />
+                    <input className="input" value={variant.size} onChange={(e) => updateVariant(index, 'size', e.target.value)} required />
                   </div>
                   <div className="form-group">
                     <label className="form-label">Color <span className="form-required">*</span></label>
-                    <input
-                      className="input"
-                      value={variant.color}
-                      onChange={(e) => updateVariant(index, 'color', e.target.value)}
-                      required
-                    />
+                    <input className="input" value={variant.color} onChange={(e) => updateVariant(index, 'color', e.target.value)} required />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Stock Quantity <span className="form-required">*</span></label>
-                    <input
-                      className="input"
-                      type="number"
-                      min="0"
-                      value={variant.stockQuantity}
-                      onChange={(e) => updateVariant(index, 'stockQuantity', e.target.value)}
-                      required
-                    />
+                    <label className="form-label">Stock <span className="form-required">*</span></label>
+                    <input className="input" type="number" min="0" value={variant.stockQuantity} onChange={(e) => updateVariant(index, 'stockQuantity', e.target.value)} required />
                   </div>
                 </div>
                 <button
@@ -377,17 +358,17 @@ export default function CreateEvent() {
                   onClick={() => removeVariant(index)}
                   disabled={merchandiseDetails.variants.length === 1}
                 >
-                  Remove Variant
+                  Remove variant
                 </button>
               </div>
             ))}
-            <button type="button" className="btn btn-outline" onClick={addVariant}>+ Add Variant</button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={addVariant}>Add variant</button>
           </fieldset>
         )}
 
-        <div className="mt-3">
+        <div className="mt-2">
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Creating…' : 'Create Event'}
+            {submitting ? 'Creating…' : 'Create draft event'}
           </button>
         </div>
       </form>

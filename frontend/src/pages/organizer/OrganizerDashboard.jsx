@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api/axios';
-import { useAuth } from '../../context/AuthContext';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import EmptyState from '../../components/ui/EmptyState';
 import PageContainer from '../../components/ui/PageContainer';
-import Card from '../../components/ui/Card';
+import StatusDot from '../../components/ui/StatusDot';
 
 function formatUtcPlus530DateTime(value) {
   if (!value) return '—';
@@ -23,12 +22,14 @@ function formatUtcPlus530DateTime(value) {
   }).format(date);
 }
 
-function formatDate(d) {
-  return formatUtcPlus530DateTime(d);
+function getStatusTone(status) {
+  if (status === 'Ongoing') return 'live';
+  if (status === 'Published') return 'success';
+  if (status === 'Draft') return 'warning';
+  return 'neutral';
 }
 
 export default function OrganizerDashboard() {
-  const { user } = useAuth();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -36,10 +37,7 @@ export default function OrganizerDashboard() {
   function fetchEvents() {
     setLoading(true);
     api.get('/events/organizer/my-events')
-      .then((res) => {
-        console.log('Organizer Dashboard response:', res.data);
-        setEvents(res.data.events);
-      })
+      .then((res) => setEvents(res.data.events))
       .catch((err) => setError(err.response?.data?.message || 'Failed to load events.'))
       .finally(() => setLoading(false));
   }
@@ -64,54 +62,80 @@ export default function OrganizerDashboard() {
   );
 
   return (
-    <PageContainer title={user?.displayName ? `Welcome back, ${user.displayName}!` : 'My Events'}>
-      <div className="flex items-center" style={{ justifyContent: 'flex-end', marginBottom: '1.5rem' }}>
-        <Link to="/organizer/create" className="btn btn-primary">+ Create Event</Link>
+    <PageContainer
+      title="Organizer events"
+      description="Manage drafts, publish listings, and track registrations."
+      actions={<Link to="/organizer/create" className="btn btn-primary">Create event</Link>}
+    >
+      <div className="metric-strip">
+        <div className="metric-item">
+          <span className="metric-label">Events</span>
+          <span className="metric-value">{events.length}</span>
+        </div>
+        <div className="metric-item">
+          <span className="metric-label">Total registrations</span>
+          <span className="metric-value">{totalRegistrations}</span>
+        </div>
+        <div className="metric-item">
+          <span className="metric-label">Total revenue</span>
+          <span className="metric-value">₹{totalRevenue.toLocaleString()}</span>
+        </div>
       </div>
 
       {events.length === 0 ? (
-        <EmptyState message="No events yet. Create your first event!" icon="🎉" />
+        <EmptyState
+          message="No events created yet."
+          action={<Link to="/organizer/create" className="btn btn-primary btn-sm">Create your first event</Link>}
+        />
       ) : (
-        <>
-          <div className="stat-grid">
-            {events.map((event) => {
-              const regs = event.registrations ?? 0;
-              const rev = event.revenue ?? regs * (event.registrationFee ?? 0);
-              return (
-                <Link to={`/organizer/events/${event._id}`} key={event._id} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
-                <Card style={{ cursor: 'pointer', transition: 'box-shadow 0.2s' }} className="card-hover">
-                  <div className="flex items-center" style={{ justifyContent: 'space-between', gap: '0.75rem' }}>
-                    <strong>{event.title}</strong>
-                    <span className={`badge ${event.eventType === 'Normal' ? 'badge-info' : 'badge-warning'}`}>{event.eventType}</span>
-                  </div>
-                  <p className="mt-1"><strong>Start Date (UTC+5:30):</strong> {formatDate(event.startDate)}</p>
-                  <p className="mt-1"><strong>Deadline (UTC+5:30):</strong> {formatDate(event.registrationDeadline)}</p>
-                  <p className="mt-1">
-                    <strong>Status:</strong>{' '}
-                    <span className={`badge ${event.status === 'Published' ? 'badge-success' : event.status === 'Draft' ? 'badge-info' : 'badge-warning'}`}>{event.status}</span>
-                  </p>
-                  <p className="mt-1"><strong>Registrations:</strong> {regs}</p>
-                  <p className="mt-1"><strong>Revenue:</strong> ₹{rev.toLocaleString()}</p>
-                  <div className="btn-group mt-1" style={{ paddingTop: '0.5rem' }} onClick={(e) => e.preventDefault()}>
-                    <Link to={`/organizer/events/${event._id}`} className="btn btn-sm btn-outline" onClick={(e) => e.stopPropagation()}>View</Link>
-                    <Link to={`/organizer/edit/${event._id}`} className="btn btn-sm btn-outline" onClick={(e) => e.stopPropagation()}>Edit</Link>
-                    {event.status === 'Draft' && (
-                      <button type="button" className="btn btn-sm btn-success" onClick={(e) => { e.preventDefault(); e.stopPropagation(); publishEvent(event._id); }}>
-                        Publish
-                      </button>
-                    )}
-                  </div>
-                </Card>
-                </Link>
-              );
-            })}
-          </div>
-
-          <div className="card" style={{ marginTop: '1rem' }}>
-            <p><strong>Total Registrations:</strong> {totalRegistrations}</p>
-            <p className="mt-1"><strong>Total Revenue:</strong> ₹{totalRevenue.toLocaleString()}</p>
-          </div>
-        </>
+        <div className="table-wrapper">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Event</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Starts (IST)</th>
+                <th>Deadline (IST)</th>
+                <th>Registrations</th>
+                <th>Revenue</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((event) => {
+                const regs = event.registrations ?? 0;
+                const rev = event.revenue ?? regs * (event.registrationFee ?? 0);
+                return (
+                  <tr key={event._id}>
+                    <td>
+                      <Link to={`/organizer/events/${event._id}`} style={{ fontWeight: 600, color: 'var(--ink)' }}>
+                        {event.title}
+                      </Link>
+                    </td>
+                    <td><span className="badge">{event.eventType}</span></td>
+                    <td><StatusDot label={event.status} tone={getStatusTone(event.status)} /></td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{formatUtcPlus530DateTime(event.startDate)}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{formatUtcPlus530DateTime(event.registrationDeadline)}</td>
+                    <td>{regs}</td>
+                    <td>₹{rev.toLocaleString()}</td>
+                    <td>
+                      <div className="btn-group">
+                        <Link to={`/organizer/events/${event._id}`} className="btn btn-sm btn-outline">Manage</Link>
+                        <Link to={`/organizer/edit/${event._id}`} className="btn btn-sm btn-outline">Edit</Link>
+                        {event.status === 'Draft' && (
+                          <button type="button" className="btn btn-sm btn-success" onClick={() => publishEvent(event._id)}>
+                            Publish
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </PageContainer>
   );

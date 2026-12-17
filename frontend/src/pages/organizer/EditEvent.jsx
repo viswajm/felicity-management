@@ -4,6 +4,7 @@ import api from '../../api/axios';
 import Spinner from '../../components/ui/Spinner';
 import ErrorBanner from '../../components/ui/ErrorBanner';
 import PageContainer from '../../components/ui/PageContainer';
+import StatusDot from '../../components/ui/StatusDot';
 import { istLocalInputToUTCISOString, utcToISTLocalInput } from '../../utils/dateTime';
 
 const DRAFT_ONLY = ['title', 'eventType', 'eligibility', 'startDate', 'endDate', 'registrationFee', 'tags'];
@@ -56,7 +57,6 @@ export default function EditEvent() {
           registrationLimit: e.registrationLimit ?? '', registrationFee: e.registrationFee ?? '',
           tags: Array.isArray(e.tags) ? e.tags.join(', ') : (e.tags || ''),
         });
-        // Load custom form fields
         if (e.customFormSchema && e.customFormSchema.length > 0) {
           const sorted = [...e.customFormSchema].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
           setCustomFormFields(sorted.map(fieldToEditState));
@@ -96,7 +96,6 @@ export default function EditEvent() {
     setForm((prev) => ({ ...prev, [name]: value }));
   }
 
-  // Custom form field management
   function addField() { setCustomFormFields((prev) => [...prev, newField()]); }
   function updateField(index, key, value) {
     setCustomFormFields((prev) => prev.map((f, i) => (i === index ? { ...f, [key]: value } : f)));
@@ -160,7 +159,6 @@ export default function EditEvent() {
         delete payload.endDate;
       }
 
-      // Include custom form schema if it's a Normal event in Draft status without registrations
       if (form.eventType === 'Normal' && status === 'Draft' && registrationCount === 0) {
         payload.customFormSchema = customFormFields.map((f, i) => ({
           label: f.label,
@@ -232,17 +230,14 @@ export default function EditEvent() {
   const merchandiseFieldsLocked = status !== 'Draft' || fullyLocked;
 
   return (
-    <PageContainer title="Edit Event" width="narrow">
-      {status && (
-        <p className="mb-2">
-          <strong>Status:</strong>{' '}
-          <span className={`badge ${status === 'Published' ? 'badge-success' : status === 'Draft' ? 'badge-info' : 'badge-warning'}`}>{status}</span>
-        </p>
-      )}
-
+    <PageContainer
+      title="Edit event"
+      width="narrow"
+      actions={status ? <StatusDot label={status} tone={status === 'Published' ? 'success' : status === 'Draft' ? 'warning' : 'neutral'} /> : null}
+    >
       {status === 'Published' && (
         <div className="alert alert-warning">
-          This event is published. Only description, registration deadline, and registration limit can be changed.
+          This event is published. Only description, registration deadline, and registration limit can be updated.
         </div>
       )}
 
@@ -254,13 +249,13 @@ export default function EditEvent() {
 
       {registrationCount > 0 && status === 'Draft' && (
         <div className="alert alert-warning">
-          {registrationCount} registration(s) exist. The custom registration form cannot be modified.
+          {registrationCount} registration(s) exist. Custom form fields and eligibility are locked.
         </div>
       )}
 
       {formError && <div className="alert alert-error">{formError}</div>}
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} className="card">
         <div className="form-group">
           <label className="form-label">Title</label>
           <input className="input" name="title" value={form.title} onChange={handleChange} disabled={isDisabled('title')} required />
@@ -269,11 +264,11 @@ export default function EditEvent() {
           <label className="form-label">Description</label>
           <textarea className="textarea" name="description" value={form.description} onChange={handleChange} disabled={isDisabled('description')} required />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+        <div className="form-grid-2">
           <div className="form-group">
-            <label className="form-label">Event Type</label>
+            <label className="form-label">Event type</label>
             <select className="select" name="eventType" value={form.eventType} onChange={handleChange} disabled={isDisabled('eventType')}>
-              <option value="Normal">Event</option>
+              <option value="Normal">Normal</option>
               <option value="Merchandise">Merchandise</option>
             </select>
           </div>
@@ -288,30 +283,30 @@ export default function EditEvent() {
         </div>
 
         <div className="form-group">
-          <label className="form-label">Registration Deadline (UTC+5:30)</label>
+          <label className="form-label">Registration deadline (IST)</label>
           <input className="input" type="datetime-local" name="registrationDeadline" value={form.registrationDeadline}
             onChange={handleChange} disabled={isDisabled('registrationDeadline')} required />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+        <div className="form-grid-2">
           <div className="form-group">
-            <label className="form-label">Start Date (UTC+5:30)</label>
+            <label className="form-label">Start date (IST)</label>
             <input className="input" type="datetime-local" name="startDate" value={form.startDate}
               onChange={handleChange} disabled={isDisabled('startDate')} required />
           </div>
           <div className="form-group">
-            <label className="form-label">End Date (UTC+5:30)</label>
+            <label className="form-label">End date (IST)</label>
             <input className="input" type="datetime-local" name="endDate" value={form.endDate}
               onChange={handleChange} disabled={isDisabled('endDate')} required />
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+        <div className="form-grid-2">
           <div className="form-group">
-            <label className="form-label">Registration Limit</label>
+            <label className="form-label">Registration limit</label>
             <input className="input" type="number" name="registrationLimit" value={form.registrationLimit}
               onChange={handleChange} disabled={isDisabled('registrationLimit')} min="1" required />
           </div>
           <div className="form-group">
-            <label className="form-label">Registration Fee (₹)</label>
+            <label className="form-label">Registration fee (₹)</label>
             <input className="input" type="number" name="registrationFee" value={form.registrationFee}
               onChange={handleChange} disabled={isDisabled('registrationFee')} min="0" required />
           </div>
@@ -320,27 +315,26 @@ export default function EditEvent() {
         <div className="form-group">
           <label className="form-label">Tags (comma-separated)</label>
           <input className="input" name="tags" value={form.tags} onChange={handleChange}
-            placeholder="Tech, Literature, Arts, Dance etc." disabled={isDisabled('tags')} />
+            placeholder="Tech, Literature, Arts, Dance…" disabled={isDisabled('tags')} />
         </div>
 
-        {/* Custom Form Fields — only for Normal events in Draft status */}
         {form.eventType === 'Normal' && status === 'Draft' && (
           <fieldset className="mt-2">
-            <legend>Custom Registration Form</legend>
+            <legend>Custom registration form</legend>
             {formFieldsLocked && (
-              <p className="text-muted" style={{ fontSize: '0.85rem', marginBottom: '0.5rem' }}>
+              <p className="text-muted mb-1" style={{ fontSize: '0.84rem' }}>
                 Form fields are locked because registrations exist.
               </p>
             )}
             {customFormFields.map((field, index) => (
-              <div key={index} className="card mb-2" style={{ padding: '1rem', opacity: formFieldsLocked ? 0.6 : 1 }}>
+              <div key={index} className="card mb-2" style={{ padding: '1rem', background: 'var(--bg-canvas)', opacity: formFieldsLocked ? 0.6 : 1 }}>
                 <div className="form-group">
-                  <label className="form-label">Field Label</label>
+                  <label className="form-label">Field label</label>
                   <input className="input" value={field.label}
                     onChange={(e) => updateField(index, 'label', e.target.value)}
                     placeholder="Field label" disabled={formFieldsLocked} />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.5rem', alignItems: 'end' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.75rem', alignItems: 'end' }}>
                   <div className="form-group" style={{ marginBottom: 0 }}>
                     <label className="form-label">Type</label>
                     <select className="select" value={field.fieldType}
@@ -364,33 +358,32 @@ export default function EditEvent() {
                     <label className="form-label">Options (comma-separated)</label>
                     <input className="input" value={field.options}
                       onChange={(e) => updateField(index, 'options', e.target.value)}
-                      placeholder="e.g. Small, Medium, Large" disabled={formFieldsLocked} />
+                      placeholder="Small, Medium, Large" disabled={formFieldsLocked} />
                   </div>
                 )}
                 {!formFieldsLocked && (
                   <div className="btn-group mt-1">
-                    <button type="button" className="btn btn-sm btn-outline" onClick={() => moveUp(index)} disabled={index === 0}>↑</button>
-                    <button type="button" className="btn btn-sm btn-outline" onClick={() => moveDown(index)} disabled={index === customFormFields.length - 1}>↓</button>
+                    <button type="button" className="btn btn-sm btn-outline" onClick={() => moveUp(index)} disabled={index === 0}>Move up</button>
+                    <button type="button" className="btn btn-sm btn-outline" onClick={() => moveDown(index)} disabled={index === customFormFields.length - 1}>Move down</button>
                     <button type="button" className="btn btn-sm btn-danger" onClick={() => removeField(index)}>Remove</button>
                   </div>
                 )}
               </div>
             ))}
             {!formFieldsLocked && (
-              <button type="button" className="btn btn-outline" onClick={addField}>+ Add Field</button>
+              <button type="button" className="btn btn-outline btn-sm" onClick={addField}>Add field</button>
             )}
           </fieldset>
         )}
 
-        {/* Read-only display of form fields for Published events */}
         {form.eventType === 'Normal' && status === 'Published' && customFormFields.length > 0 && (
           <fieldset className="mt-2">
-            <legend>Custom Registration Form <span className="text-muted">(read-only after publish)</span></legend>
+            <legend>Custom registration form (read-only)</legend>
             {customFormFields.map((field, index) => (
-              <div key={index} className="card mb-2" style={{ padding: '1rem', opacity: 0.7 }}>
+              <div key={index} className="card mb-1" style={{ padding: '0.75rem 1rem', background: 'var(--bg-canvas)' }}>
                 <p><strong>{field.label}</strong> ({field.fieldType}){field.required ? ' *' : ''}</p>
                 {OPTION_BASED_FIELD_TYPES.includes(field.fieldType) && field.options && (
-                  <p className="text-muted" style={{ fontSize: '0.85rem' }}>Options: {field.options}</p>
+                  <p className="text-muted" style={{ fontSize: '0.84rem' }}>Options: {field.options}</p>
                 )}
               </div>
             ))}
@@ -399,99 +392,54 @@ export default function EditEvent() {
 
         {form.eventType === 'Merchandise' && (
           <fieldset className="mt-2">
-            <legend>Merchandise Details {status === 'Draft' ? '' : <span className="text-muted">(read-only after publish)</span>}</legend>
-
+            <legend>Merchandise details {status === 'Draft' ? '' : '(read-only)'}</legend>
             <div className="form-group">
-              <label className="form-label">Item Name</label>
-              <input
-                className="input"
-                value={merchandiseDetails.itemName}
-                onChange={(e) => updateMerchandiseField('itemName', e.target.value)}
-                disabled={merchandiseFieldsLocked}
-                required
-              />
+              <label className="form-label">Item name</label>
+              <input className="input" value={merchandiseDetails.itemName} onChange={(e) => updateMerchandiseField('itemName', e.target.value)} disabled={merchandiseFieldsLocked} required />
             </div>
             <div className="form-group">
-              <label className="form-label">Item Description</label>
-              <textarea
-                className="textarea"
-                value={merchandiseDetails.description}
-                onChange={(e) => updateMerchandiseField('description', e.target.value)}
-                disabled={merchandiseFieldsLocked}
-              />
+              <label className="form-label">Item description</label>
+              <textarea className="textarea" value={merchandiseDetails.description} onChange={(e) => updateMerchandiseField('description', e.target.value)} disabled={merchandiseFieldsLocked} />
             </div>
             <div className="form-group">
-              <label className="form-label">Purchase Limit Per Participant</label>
-              <input
-                className="input"
-                type="number"
-                min="1"
-                value={merchandiseDetails.purchaseLimitPerParticipant}
-                onChange={(e) => updateMerchandiseField('purchaseLimitPerParticipant', e.target.value)}
-                disabled={merchandiseFieldsLocked}
-                required
-              />
+              <label className="form-label">Purchase limit per participant</label>
+              <input className="input" type="number" min="1" value={merchandiseDetails.purchaseLimitPerParticipant} onChange={(e) => updateMerchandiseField('purchaseLimitPerParticipant', e.target.value)} disabled={merchandiseFieldsLocked} required />
             </div>
 
             {merchandiseDetails.variants.map((variant, index) => (
-              <div key={index} className="card mb-2" style={{ padding: '1rem', opacity: merchandiseFieldsLocked ? 0.7 : 1 }}>
-                <h4 style={{ marginBottom: '0.75rem' }}>Variant {index + 1}</h4>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0 1rem' }}>
+              <div key={index} className="card mb-2" style={{ padding: '1rem', background: 'var(--bg-canvas)', opacity: merchandiseFieldsLocked ? 0.7 : 1 }}>
+                <div style={{ fontWeight: 600, fontSize: '0.875rem', marginBottom: '0.65rem' }}>Variant {index + 1}</div>
+                <div className="form-grid-3">
                   <div className="form-group">
                     <label className="form-label">Size</label>
-                    <input
-                      className="input"
-                      value={variant.size}
-                      onChange={(e) => updateVariant(index, 'size', e.target.value)}
-                      disabled={merchandiseFieldsLocked}
-                      required
-                    />
+                    <input className="input" value={variant.size} onChange={(e) => updateVariant(index, 'size', e.target.value)} disabled={merchandiseFieldsLocked} required />
                   </div>
                   <div className="form-group">
                     <label className="form-label">Color</label>
-                    <input
-                      className="input"
-                      value={variant.color}
-                      onChange={(e) => updateVariant(index, 'color', e.target.value)}
-                      disabled={merchandiseFieldsLocked}
-                      required
-                    />
+                    <input className="input" value={variant.color} onChange={(e) => updateVariant(index, 'color', e.target.value)} disabled={merchandiseFieldsLocked} required />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Stock Quantity</label>
-                    <input
-                      className="input"
-                      type="number"
-                      min="0"
-                      value={variant.stockQuantity}
-                      onChange={(e) => updateVariant(index, 'stockQuantity', e.target.value)}
-                      disabled={merchandiseFieldsLocked}
-                      required
-                    />
+                    <label className="form-label">Stock</label>
+                    <input className="input" type="number" min="0" value={variant.stockQuantity} onChange={(e) => updateVariant(index, 'stockQuantity', e.target.value)} disabled={merchandiseFieldsLocked} required />
                   </div>
                 </div>
                 {!merchandiseFieldsLocked && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-danger"
-                    onClick={() => removeVariant(index)}
-                    disabled={merchandiseDetails.variants.length === 1}
-                  >
-                    Remove Variant
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => removeVariant(index)} disabled={merchandiseDetails.variants.length === 1}>
+                    Remove variant
                   </button>
                 )}
               </div>
             ))}
 
             {!merchandiseFieldsLocked && (
-              <button type="button" className="btn btn-outline" onClick={addVariant}>+ Add Variant</button>
+              <button type="button" className="btn btn-outline btn-sm" onClick={addVariant}>Add variant</button>
             )}
           </fieldset>
         )}
 
         <div className="mt-2">
           <button type="submit" className="btn btn-primary" disabled={submitting || fullyLocked}>
-            {submitting ? 'Saving…' : 'Save Changes'}
+            {submitting ? 'Saving…' : 'Save changes'}
           </button>
         </div>
       </form>

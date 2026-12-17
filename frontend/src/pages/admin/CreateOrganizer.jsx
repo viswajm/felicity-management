@@ -37,7 +37,11 @@ export default function CreateOrganizer() {
   };
 
   return (
-    <PageContainer title="Create Organizer" width="narrow">
+    <PageContainer
+      title="Add organizer"
+      description="Create a club or fest team account with an auto-generated password."
+      width="narrow"
+    >
       {credentials && (
         <NewPasswordModal
           email={credentials.email}
@@ -49,9 +53,9 @@ export default function CreateOrganizer() {
 
       {error && <div className="alert alert-error">{error}</div>}
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} className="card">
         <div className="form-group">
-          <label className="form-label">Organization Name <span className="form-required">*</span></label>
+          <label className="form-label">Organization name <span className="form-required">*</span></label>
           <input className="input" name="organizationName" value={form.organizationName} onChange={handleChange} required />
         </div>
         <div className="form-group">
@@ -64,7 +68,7 @@ export default function CreateOrganizer() {
           </select>
         </div>
         <div className="form-group">
-          <label className="form-label">Contact Email <span className="form-required">*</span></label>
+          <label className="form-label">Contact email <span className="form-required">*</span></label>
           <input className="input" type="email" name="contactEmail" value={form.contactEmail} onChange={handleChange} required />
         </div>
         <div className="form-group">
@@ -72,7 +76,7 @@ export default function CreateOrganizer() {
           <textarea className="textarea" name="description" value={form.description} onChange={handleChange} required rows={4} />
         </div>
         <button type="submit" className="btn btn-primary" disabled={submitting}>
-          {submitting ? 'Creating…' : 'Create Organizer'}
+          {submitting ? 'Creating…' : 'Create organizer'}
         </button>
       </form>
     </PageContainer>
