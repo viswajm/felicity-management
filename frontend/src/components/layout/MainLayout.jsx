@@ -5,26 +5,25 @@ import logoImg from '../../assets/logo.png';
 
 const NAV_CONFIG = {
   participant: [
-    { to: '/participant', label: 'Dashboard', end: true },
-    { to: '/participant/events', label: 'Browse Events' },
-    { to: '/participant/organizers', label: 'Clubs / Organizers' },
+    { to: '/participant', label: 'My Events', end: true },
+    { to: '/participant/events', label: 'Browse' },
+    { to: '/participant/organizers', label: 'Clubs' },
     { to: '/participant/profile', label: 'Profile' },
   ],
   organizer: [
-    { to: '/organizer', label: 'Dashboard', end: true },
-    { to: '/organizer/create', label: 'Create Event' },
+    { to: '/organizer', label: 'Events', end: true },
+    { to: '/organizer/create', label: 'Create event' },
     { to: '/organizer/profile', label: 'Profile' },
   ],
   admin: [
-    { to: '/admin', label: 'Dashboard', end: true },
-    { to: '/admin/create-organizer', label: 'Create Organizer' },
-    { to: '/admin/password-reset-requests', label: 'Password Resets' },
+    { to: '/admin', label: 'Overview', end: true },
+    { to: '/admin/create-organizer', label: 'Add organizer' },
+    { to: '/admin/password-reset-requests', label: 'Password resets' },
   ],
 };
 
 /**
- * Unified main layout for all authenticated pages.
- * Provides consistent navigation and page structure across all roles.
+ * Main navigation shell across participant, organizer, and admin roles.
  */
 export default function MainLayout() {
   const { logout, user } = useAuth();
@@ -42,23 +41,49 @@ export default function MainLayout() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <nav className="navbar">
-        <Link to="/" className="navbar-brand" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <img src={logoImg} alt="Felicity" style={{ height: 28, width: 28, borderRadius: 4 }} />
-          Felicity
-        </Link>
+      <header className="navbar">
+        <div className="navbar-inner">
+          <div className="navbar-left">
+            <Link to="/" className="navbar-brand" onClick={() => setMenuOpen(false)}>
+              <img src={logoImg} alt="Felicity" className="navbar-logo" />
+              <span>Felicity</span>
+            </Link>
 
-        <button
-          className="hamburger"
-          onClick={() => setMenuOpen((prev) => !prev)}
-          aria-label="Toggle navigation"
-        >
-          <span />
-          <span />
-          <span />
-        </button>
+            <nav className="nav-links" aria-label="Main navigation">
+              {links.map((link) => (
+                <NavLink
+                  key={link.to}
+                  to={link.to}
+                  end={link.end}
+                  className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+                >
+                  {link.label}
+                </NavLink>
+              ))}
+            </nav>
+          </div>
 
-        <div className={`nav-links${menuOpen ? ' open' : ''}`}>
+          <div className="nav-right">
+            {user?.displayName && <span className="nav-user">{user.displayName}</span>}
+            <button type="button" className="nav-logout" onClick={handleLogout}>
+              Sign out
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="hamburger"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-label="Toggle navigation"
+            aria-expanded={menuOpen}
+          >
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+
+        <div className={`mobile-menu${menuOpen ? ' open' : ''}`}>
           {links.map((link) => (
             <NavLink
               key={link.to}
@@ -70,21 +95,18 @@ export default function MainLayout() {
               {link.label}
             </NavLink>
           ))}
-          {user?.displayName && (
-            <span className="nav-user">
-              Hi, {user.displayName}
-            </span>
-          )}
-          <button type="button" className="nav-logout" onClick={handleLogout}>
-            Logout
-          </button>
+          <div className="flex items-center mt-1" style={{ justifyContent: 'space-between', paddingTop: '0.5rem', borderTop: '1px solid var(--border)' }}>
+            <span className="nav-user">{user?.displayName || ''}</span>
+            <button type="button" className="nav-logout" onClick={handleLogout}>
+              Sign out
+            </button>
+          </div>
         </div>
-      </nav>
+      </header>
 
       <main style={{ flex: 1 }}>
         <Outlet />
       </main>
-      
     </div>
   );
 }

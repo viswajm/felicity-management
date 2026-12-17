@@ -4,7 +4,6 @@ import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '🎉', '🤔', '👏'];
-
 const SOCKET_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 function timeAgo(dateStr) {
@@ -41,7 +40,6 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
 
   const canPost = isOrganizer || isRegistered;
 
-  // Fetch messages
   const fetchMessages = useCallback(async () => {
     try {
       setError('');
@@ -54,7 +52,6 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
     }
   }, [eventId]);
 
-  // Socket.IO connection
   useEffect(() => {
     fetchMessages();
 
@@ -74,12 +71,11 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
         if (prev.some(m => m.id === msg.id)) return prev;
         return [...prev, msg];
       });
-      // Show notification if message is from someone else
       if (msg.author?.id !== user?.id) {
         showNotification(
           msg.isAnnouncement
-            ? `📢 Announcement from ${msg.author?.name}`
-            : `💬 New message from ${msg.author?.name}`
+            ? `Announcement from ${msg.author?.name}`
+            : `New message from ${msg.author?.name}`
         );
       }
     });
@@ -115,7 +111,6 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
     };
   }, [eventId, fetchMessages, token, user?.id]);
 
-  // Auto-scroll only when new messages arrive or are sent (not on initial load or reaction/pin updates)
   useEffect(() => {
     if (shouldScrollOnNextMessageRef.current && messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
@@ -199,7 +194,6 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
     });
   }
 
-  // Organize messages: top-level and replies
   const topLevelMessages = messages.filter(m => !m.parentMessage);
   const repliesMap = {};
   messages.forEach(m => {
@@ -209,7 +203,6 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
     }
   });
 
-  // Pinned messages and announcements (including pinned/announced replies) at top
   const pinnedMessages = messages.filter(m => m.isPinned);
   const announcements = messages.filter(m => m.isAnnouncement && !m.isPinned);
   const regularMessages = topLevelMessages.filter(m => !m.isPinned && !m.isAnnouncement);
@@ -217,7 +210,7 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
   function renderMessage(msg, isReply = false) {
     const replies = repliesMap[msg.id] || [];
     const isAuthor = msg.author?.id === user?.id;
-    const reactionEntries = Object.entries(msg.reactions || {});
+    const reactionEntries = Object.entries(msg.reactions || {}).filter(([, users]) => (users || []).length > 0);
     const threadExpanded = expandedThreads.has(msg.id);
 
     return (
@@ -227,27 +220,24 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
       >
         <div className="forum-message-header">
           <span className="forum-author">
-            {msg.author?.name || 'Unknown'}
+            <span>{msg.author?.name || 'Unknown'}</span>
             {msg.author?.role === 'organizer' && (
-              <span className="badge badge-info forum-role-badge">Organizer</span>
+              <span className="badge badge-info">Organizer</span>
             )}
+            {msg.isPinned && <span className="forum-tag-text">Pinned</span>}
+            {msg.isAnnouncement && <span className="forum-tag-text">Announcement</span>}
           </span>
           <span className="forum-time">{timeAgo(msg.createdAt)}</span>
         </div>
 
-        {msg.isPinned && <span className="forum-tag forum-tag-pinned">📌 Pinned</span>}
-        {msg.isAnnouncement && <span className="forum-tag forum-tag-announcement">📢 Announcement</span>}
-
         <div className="forum-message-content">{msg.content}</div>
 
-        {/* Reactions display */}
-        {reactionEntries.filter(([, users]) => (users || []).length > 0).length > 0 && (
+        {reactionEntries.length > 0 && (
           <div className="forum-reactions">
-            {reactionEntries
-              .filter(([, users]) => (users || []).length > 0)
-              .map(([emoji, users]) => (
+            {reactionEntries.map(([emoji, users]) => (
               <button
                 key={emoji}
+                type="button"
                 className={`forum-reaction-btn${(users || []).includes(user?.id) ? ' active' : ''}`}
                 onClick={() => canPost && handleReaction(msg.id, emoji)}
                 title={`${(users || []).length} reaction(s)`}
@@ -258,31 +248,27 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
           </div>
         )}
 
-        {/* Actions */}
         {!msg.isDeleted && (
           <div className="forum-message-actions">
             {canPost && (
               <>
-                <button
-                  className="forum-action-btn"
-                  onClick={() => setReplyTo(msg)}
-                  title="Reply"
-                >
-                  ↩ Reply
+                <button type="button" className="forum-action-btn" onClick={() => setReplyTo(msg)}>
+                  Reply
                 </button>
                 <div className="forum-reaction-picker-wrapper">
                   <button
+                    type="button"
                     className="forum-action-btn"
                     onClick={() => setShowReactions(showReactions === msg.id ? null : msg.id)}
-                    title="React"
                   >
-                    😊
+                    React
                   </button>
                   {showReactions === msg.id && (
                     <div className="forum-reaction-picker">
                       {REACTION_EMOJIS.map(emoji => (
                         <button
                           key={emoji}
+                          type="button"
                           className="forum-reaction-pick"
                           onClick={() => handleReaction(msg.id, emoji)}
                         >
@@ -296,33 +282,32 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
             )}
             {isOrganizer && (
               <>
-                <button className="forum-action-btn" onClick={() => handlePin(msg.id)} title={msg.isPinned ? 'Unpin' : 'Pin'}>
-                  {msg.isPinned ? '📌 Unpin' : '📌 Pin'}
+                <button type="button" className="forum-action-btn" onClick={() => handlePin(msg.id)}>
+                  {msg.isPinned ? 'Unpin' : 'Pin'}
                 </button>
-                <button className="forum-action-btn" onClick={() => handleToggleAnnouncement(msg.id)} title={msg.isAnnouncement ? 'Remove Announcement' : 'Mark as Announcement'}>
-                  {msg.isAnnouncement ? '📢 Unmark' : '📢 Announce'}
+                <button type="button" className="forum-action-btn" onClick={() => handleToggleAnnouncement(msg.id)}>
+                  {msg.isAnnouncement ? 'Unmark announcement' : 'Mark announcement'}
                 </button>
-                <button className="forum-action-btn forum-action-delete" onClick={() => handleDelete(msg.id)} title="Delete">
-                  🗑 Delete
+                <button type="button" className="forum-action-btn forum-action-delete" onClick={() => handleDelete(msg.id)}>
+                  Delete
                 </button>
               </>
             )}
             {isAuthor && !isOrganizer && (
-              <button className="forum-action-btn forum-action-delete" onClick={() => handleDelete(msg.id)} title="Delete">
-                🗑 Delete
+              <button type="button" className="forum-action-btn forum-action-delete" onClick={() => handleDelete(msg.id)}>
+                Delete
               </button>
             )}
           </div>
         )}
 
-        {/* Thread replies */}
         {!isReply && replies.length > 0 && (
           <div className="forum-thread">
-            <button className="forum-thread-toggle" onClick={() => toggleThread(msg.id)}>
-              {threadExpanded ? '▾' : '▸'} {replies.length} {replies.length === 1 ? 'reply' : 'replies'}
+            <button type="button" className="forum-thread-toggle" onClick={() => toggleThread(msg.id)}>
+              {threadExpanded ? 'Hide' : 'Show'} {replies.length} {replies.length === 1 ? 'reply' : 'replies'}
             </button>
             {threadExpanded && (
-              <div className="forum-thread-replies">
+              <div className="mt-1">
                 {replies.map(reply => renderMessage(reply, true))}
               </div>
             )}
@@ -335,68 +320,52 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
   if (loading) {
     return (
       <div className="forum-container">
-        <h3 className="page-subtitle">💬 Discussion Forum</h3>
-        <div className="forum-loading">Loading discussion...</div>
+        <div className="forum-header">Discussion</div>
+        <div className="forum-loading">Loading discussion…</div>
       </div>
     );
   }
 
   return (
     <div className="forum-container">
-      <h3 className="page-subtitle">💬 Discussion Forum</h3>
+      <div className="forum-header">Discussion</div>
 
-      {/* Notification banner */}
       {notification && (
         <div className="forum-notification">
-          {notification}
-          <button className="forum-notification-close" onClick={() => setNotification(null)}>×</button>
+          <span>{notification}</span>
+          <button type="button" className="forum-notification-close" onClick={() => setNotification(null)}>×</button>
         </div>
       )}
 
-      {error && <div className="alert alert-error mb-2">{error}</div>}
+      {error && <div className="alert alert-error" style={{ margin: '0.75rem 1rem 0' }}>{error}</div>}
 
       {!canPost && (
-        <div className="alert alert-info mb-2">
-          Register for this event to participate in the discussion.
+        <div className="alert alert-info" style={{ margin: '0.75rem 1rem 0' }}>
+          Register for this event to post or reply in the discussion.
         </div>
       )}
 
-      {/* Messages area */}
       <div className="forum-messages">
         {messages.length === 0 ? (
           <div className="forum-empty">
-            No messages yet. {canPost ? 'Be the first to start the discussion!' : ''}
+            No messages yet. {canPost ? 'Start the discussion below.' : ''}
           </div>
         ) : (
           <>
-            {/* Pinned messages first */}
-            {pinnedMessages.length > 0 && (
-              <div className="forum-section">
-                {pinnedMessages.map(m => renderMessage(m))}
-              </div>
-            )}
-
-            {/* Announcements */}
-            {announcements.length > 0 && (
-              <div className="forum-section">
-                {announcements.map(m => renderMessage(m))}
-              </div>
-            )}
-
-            {/* Regular messages */}
+            {pinnedMessages.map(m => renderMessage(m))}
+            {announcements.map(m => renderMessage(m))}
             {regularMessages.map(m => renderMessage(m))}
           </>
         )}
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Message input */}
       {canPost && (
         <div className="forum-input-area">
           {replyTo && (
             <div className="forum-reply-indicator">
-              Replying to <strong>{replyTo.author?.name}</strong>
-              <button className="forum-reply-cancel" onClick={() => setReplyTo(null)}>×</button>
+              <span>Replying to <strong>{replyTo.author?.name}</strong></span>
+              <button type="button" className="forum-reply-cancel" onClick={() => setReplyTo(null)}>×</button>
             </div>
           )}
           <div className="forum-input-row">
@@ -405,27 +374,28 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
               value={newMessage}
               onChange={(e) => setNewMessage(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={replyTo ? 'Write a reply...' : 'Write a message...'}
+              placeholder={replyTo ? 'Write a reply…' : 'Ask a question or post an update…'}
               rows={2}
               maxLength={2000}
             />
             <div className="forum-input-controls">
               {isOrganizer && (
-                <label className="forum-announcement-toggle" title="Post as announcement">
+                <label className="forum-announcement-toggle">
                   <input
                     type="checkbox"
                     checked={isAnnouncementPost}
                     onChange={(e) => setIsAnnouncementPost(e.target.checked)}
                   />
-                  📢
+                  <span>Announcement</span>
                 </label>
               )}
               <button
-                className="btn btn-primary forum-send-btn"
+                type="button"
+                className="btn btn-primary"
                 onClick={handleSend}
                 disabled={sending || !newMessage.trim()}
               >
-                {sending ? '...' : 'Send'}
+                {sending ? 'Sending…' : 'Post'}
               </button>
             </div>
           </div>

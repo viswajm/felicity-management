@@ -2,17 +2,13 @@ import React from 'react';
 
 /**
  * Reusable PageContainer component for consistent page layout.
- * 
- * @param {Object} props
- * @param {React.ReactNode} props.children - Page content
- * @param {('normal'|'narrow')} [props.width='normal'] - Container width
- * @param {string} [props.title] - Page title
- * @param {string} [props.className] - Additional CSS classes
  */
 export default function PageContainer({
   children,
   width = 'normal',
   title,
+  description,
+  actions,
   className = '',
   ...rest
 }) {
@@ -21,7 +17,15 @@ export default function PageContainer({
 
   return (
     <div className={classes} {...rest}>
-      {title && <h1 className="page-title">{title}</h1>}
+      {(title || actions) && (
+        <div className={actions || description ? 'page-header' : ''}>
+          <div>
+            {title && <h1 className="page-title">{title}</h1>}
+            {description && <p className="page-description">{description}</p>}
+          </div>
+          {actions && <div>{actions}</div>}
+        </div>
+      )}
       {children}
     </div>
   );
