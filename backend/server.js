@@ -3,8 +3,11 @@ const cors = require("cors");
 const dotenv = require("dotenv");
 const path = require("path");
 const http = require("http");
+const mongoose = require("mongoose");
 const { Server } = require("socket.io");
 const { connectDb } = require("./db");
+const { resolveAuthenticatedUser } = require("./middleware/auth");
+const Event = require("./models/Event");
 
 dotenv.config();
 
@@ -54,10 +57,36 @@ if (process.env.NODE_ENV === 'production') {
 	});
 }
 
-// Socket.IO connection handling for real-time forum
+// Socket.IO authentication & room authorization for real-time forum
+io.use(async (socket, next) => {
+	try {
+		const rawAuth = socket.handshake.auth?.token || socket.handshake.headers?.authorization || "";
+		const token = rawAuth.startsWith("Bearer ") ? rawAuth.slice(7) : rawAuth;
+		if (!token) {
+			return next(new Error("Authentication required"));
+		}
+		socket.user = await resolveAuthenticatedUser(token);
+		return next();
+	} catch (err) {
+		return next(new Error(err.message || "Authentication failed"));
+	}
+});
+
 io.on('connection', (socket) => {
-	socket.on('join-event-forum', (eventId) => {
-		socket.join(`event-forum-${eventId}`);
+	socket.on('join-event-forum', async (eventId) => {
+		try {
+			if (!mongoose.Types.ObjectId.isValid(eventId)) return;
+			const event = await Event.findById(eventId).select('status organizer');
+			if (!event) return;
+			if (event.status === 'Draft') {
+				const isAdmin = socket.user?.role === 'admin';
+				const isOwner = event.organizer.toString() === socket.user?.sub;
+				if (!isAdmin && !isOwner) return;
+			}
+			socket.join(`event-forum-${eventId}`);
+		} catch (err) {
+			console.error('join-event-forum error:', err.message);
+		}
 	});
 
 	socket.on('leave-event-forum', (eventId) => {

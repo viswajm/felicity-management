@@ -172,14 +172,34 @@ const getAllEvents = async (req, res) => {
 
     const { search, eventType, eligibility, startDate, endDate, organizerId, status, limit = 50, tags, organizer, trending } = req.query;
 
-    const query = { status: { $in: ['Published', 'Ongoing', 'Completed'] } }; // Show published, ongoing, and completed events
+    const publicStatuses = ['Published', 'Ongoing', 'Completed'];
+    const query = { status: { $in: publicStatuses } };
+    const andConditions = [];
 
-    // Admin/Organizer can see drafts too
-    if (req.user && (req.user.role === 'admin' || req.user.role === 'organizer')) {
+    if (req.user && req.user.role === 'admin') {
       delete query.status;
       if (status) {
         query.status = status;
       }
+    } else if (req.user && req.user.role === 'organizer') {
+      delete query.status;
+      if (status === 'Draft') {
+        query.status = 'Draft';
+        andConditions.push({ organizer: req.user.sub });
+      } else if (status) {
+        query.status = status;
+      } else {
+        andConditions.push({
+          $or: [
+            { status: { $in: publicStatuses } },
+            { status: 'Draft', organizer: req.user.sub }
+          ]
+        });
+      }
+    }
+
+    if (andConditions.length > 0) {
+      query.$and = andConditions;
     }
 
     // Search by title, description, tags, OR organizer name (regex pre-filter for fast DB narrowing)
@@ -384,6 +404,15 @@ const getEventById = async (req, res) => {
       return res.status(404).json({ message: "Event not found" });
     }
 
+    if (event.status === 'Draft') {
+      const isAdmin = req.user?.role === 'admin';
+      const eventOrgId = event.organizer?._id ? event.organizer._id.toString() : event.organizer?.toString();
+      const isOwner = req.user?.role === 'organizer' && eventOrgId === req.user.sub;
+      if (!isAdmin && !isOwner) {
+        return res.status(403).json({ message: "This event is not published yet." });
+      }
+    }
+
     // Get registration count
     const registrationCount = await Registration.countDocuments({ event: id, status: 'Registered' });
 
@@ -437,41 +466,6 @@ const updateEvent = async (req, res) => {
       return res.status(403).json({ message: "You are not authorized to update this event" });
     }
 
-    // Block customFormSchema changes if any registration exists
-    if (updates.customFormSchema !== undefined) {
-      const registrationCount = await Registration.countDocuments({ event: id });
-      if (registrationCount > 0) {
-        return res.status(400).json({ message: "Form cannot be modified after registrations begin." });
-      }
-    }
-
-    // Block eligibility and date changes if any registration exists
-    const lockedAfterRegistration = ['eligibility', 'startDate', 'endDate'];
-    const attemptingLockedChange = lockedAfterRegistration.some(f => updates[f] !== undefined);
-    if (attemptingLockedChange) {
-      const registrationCount = await Registration.countDocuments({ event: id });
-      if (registrationCount > 0) {
-        return res.status(400).json({ message: "Eligibility and event dates cannot be changed after registrations begin." });
-      }
-    }
-
-    // Validate status transition
-    if (updates.status) {
-      const allowedTransitions = {
-        Draft: ['Published'],
-        Published: ['Ongoing'],
-        Ongoing: ['Completed'],
-        Completed: []
-      };
-      const currentStatus = event.status;
-      if (!allowedTransitions[currentStatus].includes(updates.status)) {
-        return res.status(400).json({ message: "Invalid status transition." });
-      }
-    }
-
-    const wasDraft = event.status === 'Draft';
-    const isPublishing = updates.status === 'Published';
-
     const parsedDateUpdates = {};
     if (updates.registrationDeadline !== undefined) {
       const parsed = parseUTCDateInput(updates.registrationDeadline);
@@ -495,6 +489,49 @@ const updateEvent = async (req, res) => {
       parsedDateUpdates.endDate = parsed;
     }
 
+    const registrationCount = await Registration.countDocuments({ event: id });
+    if (registrationCount > 0) {
+      if (updates.customFormSchema !== undefined && event.status === 'Draft') {
+        const normalizeSchema = (arr) => (Array.isArray(arr) ? arr : []).map((f) => ({
+          label: f?.label || '',
+          fieldType: f?.fieldType || 'text',
+          required: Boolean(f?.required),
+          options: Array.isArray(f?.options) ? f.options : [],
+          order: f?.order ?? 0,
+        }));
+        if (JSON.stringify(normalizeSchema(updates.customFormSchema)) !== JSON.stringify(normalizeSchema(event.customFormSchema))) {
+          return res.status(400).json({ message: "Form cannot be modified after registrations begin." });
+        }
+      }
+
+      const eligibilityChanged = updates.eligibility !== undefined && updates.eligibility !== event.eligibility;
+      const dateChanged = (field) => {
+        if (!parsedDateUpdates[field] || !event[field]) return false;
+        return Math.floor(parsedDateUpdates[field].getTime() / 60000) !== Math.floor(new Date(event[field]).getTime() / 60000);
+      };
+
+      if (eligibilityChanged || dateChanged('startDate') || dateChanged('endDate')) {
+        return res.status(400).json({ message: "Eligibility and event dates cannot be changed after registrations begin." });
+      }
+    }
+
+    // Validate status transition
+    if (updates.status) {
+      const allowedTransitions = {
+        Draft: ['Published'],
+        Published: ['Ongoing'],
+        Ongoing: ['Completed'],
+        Completed: []
+      };
+      const currentStatus = event.status;
+      if (!allowedTransitions[currentStatus].includes(updates.status)) {
+        return res.status(400).json({ message: "Invalid status transition." });
+      }
+    }
+
+    const wasDraft = event.status === 'Draft';
+    const isPublishing = updates.status === 'Published';
+
     const nextRegistrationDeadline = parsedDateUpdates.registrationDeadline || event.registrationDeadline;
     const nextStartDate = parsedDateUpdates.startDate || event.startDate;
     const nextEndDate = parsedDateUpdates.endDate || event.endDate;
@@ -516,30 +553,32 @@ const updateEvent = async (req, res) => {
     }
 
     const nextEventType = updates.eventType || event.eventType;
-    if (nextEventType === 'Merchandise') {
-      const existingMerchandise = event.merchandiseDetails?.toObject
-        ? event.merchandiseDetails.toObject()
-        : (event.merchandiseDetails || {});
+    if (event.status === 'Draft') {
+      if (nextEventType === 'Merchandise') {
+        const existingMerchandise = event.merchandiseDetails?.toObject
+          ? event.merchandiseDetails.toObject()
+          : (event.merchandiseDetails || {});
 
-      const mergedMerchandise = {
-        ...existingMerchandise,
-        ...(updates.merchandiseDetails || {})
-      };
+        const mergedMerchandise = {
+          ...existingMerchandise,
+          ...(updates.merchandiseDetails || {})
+        };
 
-      if (Array.isArray(updates.merchandiseDetails?.variants)) {
-        mergedMerchandise.variants = updates.merchandiseDetails.variants;
+        if (Array.isArray(updates.merchandiseDetails?.variants)) {
+          mergedMerchandise.variants = updates.merchandiseDetails.variants;
+        }
+
+        const normalizedMerchandise = normalizeMerchandiseDetails(mergedMerchandise);
+        const merchandiseError = validateMerchandiseDetails(normalizedMerchandise);
+        if (merchandiseError) {
+          return res.status(400).json({ message: merchandiseError });
+        }
+
+        updates.merchandiseDetails = normalizedMerchandise;
+        updates.customFormSchema = [];
+      } else if (nextEventType === 'Normal') {
+        updates.merchandiseDetails = {};
       }
-
-      const normalizedMerchandise = normalizeMerchandiseDetails(mergedMerchandise);
-      const merchandiseError = validateMerchandiseDetails(normalizedMerchandise);
-      if (merchandiseError) {
-        return res.status(400).json({ message: merchandiseError });
-      }
-
-      updates.merchandiseDetails = normalizedMerchandise;
-      updates.customFormSchema = [];
-    } else if (nextEventType === 'Normal') {
-      updates.merchandiseDetails = {};
     }
 
     // Apply editing restrictions based on status

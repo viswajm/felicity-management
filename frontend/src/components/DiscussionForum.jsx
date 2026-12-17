@@ -22,7 +22,7 @@ function timeAgo(dateStr) {
 }
 
 export default function DiscussionForum({ eventId, isOrganizer = false, isRegistered = false }) {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [replyTo, setReplyTo] = useState(null);
@@ -57,7 +57,10 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
   useEffect(() => {
     fetchMessages();
 
-    const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
+    const socket = io(SOCKET_URL, {
+      transports: ['websocket', 'polling'],
+      auth: { token: token || localStorage.getItem('token') || '' },
+    });
     socketRef.current = socket;
 
     socket.on('connect', () => {
@@ -107,7 +110,7 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
       socket.emit('leave-event-forum', eventId);
       socket.disconnect();
     };
-  }, [eventId, fetchMessages, user?.id]);
+  }, [eventId, fetchMessages, token, user?.id]);
 
   // Auto-scroll on new messages
   useEffect(() => {

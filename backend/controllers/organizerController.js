@@ -7,6 +7,7 @@ const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const QRCode = require("qrcode");
 const transporter = require("../config/email");
+const { adjustMerchandiseStock } = require("../utils/helpers");
 
 function formatUtcPlus530(dateValue) {
   const date = new Date(dateValue);
@@ -295,93 +296,75 @@ const updateRegistrationPaymentApprovalStatus = async (req, res) => {
     }
 
     const event = registration.event;
-
-    if (event.eventType === 'Merchandise') {
-      const requestedQty = Number(registration.quantity || 1);
-      const variants = Array.isArray(event.merchandiseDetails?.variants)
-        ? event.merchandiseDetails.variants
-        : [];
-
-      let stockUpdatedEvent = null;
-
-      if (variants.length > 0) {
-        const selectedVariant = registration.merchandiseVariant || {};
-        const selectedSize = typeof selectedVariant === 'object' ? selectedVariant.size : null;
-        const selectedColor = typeof selectedVariant === 'object' ? selectedVariant.color : null;
-        const selectedName = typeof selectedVariant === 'string' ? selectedVariant : selectedVariant?.name;
-
-        const variantIndex = variants.findIndex((variant) => {
-          if (selectedSize && selectedColor) {
-            return variant.size === selectedSize && variant.color === selectedColor;
-          }
-          const variantName = [variant.size, variant.color].filter(Boolean).join(' - ');
-          return variantName === selectedName;
-        });
-
-        if (variantIndex === -1) {
-          return res.status(400).json({ message: 'Selected merchandise variant is invalid.' });
-        }
-
-        const stockPath = `merchandiseDetails.variants.${variantIndex}.stockQuantity`;
-        stockUpdatedEvent = await Event.findOneAndUpdate(
-          {
-            _id: event._id,
-            [stockPath]: { $gte: requestedQty }
-          },
-          {
-            $inc: {
-              [stockPath]: -requestedQty,
-              'merchandiseDetails.stockQuantity': -requestedQty
-            }
-          },
-          { new: true }
-        );
-      } else {
-        stockUpdatedEvent = await Event.findOneAndUpdate(
-          {
-            _id: event._id,
-            'merchandiseDetails.stockQuantity': { $gte: requestedQty }
-          },
-          {
-            $inc: {
-              'merchandiseDetails.stockQuantity': -requestedQty
-            }
-          },
-          { new: true }
-        );
-      }
-
-      if (!stockUpdatedEvent) {
-        return res.status(400).json({ message: 'Insufficient stock available for approval.' });
-      }
+    const claimed = await Registration.findOneAndUpdate(
+      { _id: registrationId, paymentApprovalStatus: { $ne: 'Approved' } },
+      { $set: { paymentApprovalStatus: 'Approved' } },
+      { new: false }
+    );
+    if (!claimed) {
+      return res.status(400).json({ message: 'This order has already been approved' });
     }
 
-    let attempts = 0;
-    while (attempts < 3) {
-      try {
-        const ticketId = `TKT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-        const qrPayload = JSON.stringify({ ticketId, eventId: event._id.toString(), participantId: registration.participant._id.toString() });
-        const qrCode = await QRCode.toDataURL(qrPayload);
+    const requestedQty = Number(registration.quantity || 1);
+    let decrementedStock = false;
 
-        registration.ticketId = ticketId;
-        registration.qrCode = qrCode;
-        registration.paymentApprovalStatus = 'Approved';
-        registration.paymentApprovalRemark = typeof remark === 'string' ? remark.trim() : '';
-        registration.paymentStatus = 'Completed';
-        registration.status = 'Completed';
-        registration.paymentApprovedAt = new Date();
-        await registration.save();
-        break;
-      } catch (err) {
-        if (err.code === 11000) {
-          attempts += 1;
-          if (attempts >= 3) {
-            return res.status(500).json({ message: 'Unable to generate unique ticket for approved order.' });
+    const rollbackApproval = async () => {
+      try {
+        if (decrementedStock) {
+          await adjustMerchandiseStock(Event, event, registration.merchandiseVariant, requestedQty);
+        }
+      } finally {
+        await Registration.findByIdAndUpdate(registrationId, {
+          $set: {
+            paymentApprovalStatus: claimed.paymentApprovalStatus,
+            paymentStatus: claimed.paymentStatus,
+            status: claimed.status,
+          },
+        });
+      }
+    };
+
+    try {
+      if (event.eventType === 'Merchandise') {
+        const stockResult = await adjustMerchandiseStock(Event, event, registration.merchandiseVariant, -requestedQty);
+        if (!stockResult.ok) {
+          await rollbackApproval();
+          return res.status(400).json({ message: stockResult.message });
+        }
+        decrementedStock = true;
+      }
+
+      let attempts = 0;
+      while (attempts < 3) {
+        try {
+          const ticketId = `TKT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+          const qrPayload = JSON.stringify({ ticketId, eventId: event._id.toString(), participantId: registration.participant._id.toString() });
+          const qrCode = await QRCode.toDataURL(qrPayload);
+
+          registration.ticketId = ticketId;
+          registration.qrCode = qrCode;
+          registration.paymentApprovalStatus = 'Approved';
+          registration.paymentApprovalRemark = typeof remark === 'string' ? remark.trim() : '';
+          registration.paymentStatus = 'Completed';
+          registration.status = 'Completed';
+          registration.paymentApprovedAt = new Date();
+          await registration.save();
+          break;
+        } catch (err) {
+          if (err.code === 11000) {
+            attempts += 1;
+            if (attempts >= 3) {
+              await rollbackApproval();
+              return res.status(500).json({ message: 'Unable to generate unique ticket for approved order.' });
+            }
+          } else {
+            throw err;
           }
-        } else {
-          throw err;
         }
       }
+    } catch (approvalErr) {
+      await rollbackApproval();
+      throw approvalErr;
     }
 
     try {

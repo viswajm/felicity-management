@@ -159,17 +159,29 @@ export default function EditEvent() {
     setFormError(null);
     setSubmitting(true);
     try {
-      const payload = {
-        ...form,
-        registrationDeadline: localDateTimeToUTCISOString(form.registrationDeadline),
-        startDate: localDateTimeToUTCISOString(form.startDate),
-        endDate: localDateTimeToUTCISOString(form.endDate),
-        registrationLimit: Number(form.registrationLimit),
-        registrationFee: Number(form.registrationFee),
-      };
+      const payload = status === 'Published'
+        ? {
+            description: form.description,
+            registrationDeadline: localDateTimeToUTCISOString(form.registrationDeadline),
+            registrationLimit: Number(form.registrationLimit),
+          }
+        : {
+            ...form,
+            registrationDeadline: localDateTimeToUTCISOString(form.registrationDeadline),
+            startDate: localDateTimeToUTCISOString(form.startDate),
+            endDate: localDateTimeToUTCISOString(form.endDate),
+            registrationLimit: Number(form.registrationLimit),
+            registrationFee: Number(form.registrationFee),
+          };
 
-      // Include custom form schema if it's a Normal event in Draft status
-      if (form.eventType === 'Normal' && status === 'Draft') {
+      if (status === 'Draft' && registrationCount > 0) {
+        delete payload.eligibility;
+        delete payload.startDate;
+        delete payload.endDate;
+      }
+
+      // Include custom form schema if it's a Normal event in Draft status without registrations
+      if (form.eventType === 'Normal' && status === 'Draft' && registrationCount === 0) {
         payload.customFormSchema = customFormFields.map((f, i) => ({
           label: f.label,
           fieldType: f.fieldType,

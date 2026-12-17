@@ -80,6 +80,11 @@ function formatMessage(msg) {
   };
 }
 
+function canAccessEventForum(event, user) {
+  if (event.status !== 'Draft') return true;
+  return user?.role === 'admin' || event.organizer.toString() === user?.sub;
+}
+
 /**
  * GET /events/:eventId/forum/messages
  * Fetch all messages for an event (top-level and threaded).
@@ -90,6 +95,10 @@ const getMessages = async (req, res) => {
     const event = await Event.findById(eventId);
     if (!event) {
       return res.status(404).json({ message: 'Event not found.' });
+    }
+
+    if (!canAccessEventForum(event, req.user)) {
+      return res.status(403).json({ message: 'Forum is not available for unpublished events.' });
     }
 
     const messages = await populateAuthor(
@@ -121,6 +130,10 @@ const postMessage = async (req, res) => {
     const event = await Event.findById(eventId);
     if (!event) {
       return res.status(404).json({ message: 'Event not found.' });
+    }
+
+    if (!canAccessEventForum(event, req.user)) {
+      return res.status(403).json({ message: 'Forum is not available for unpublished events.' });
     }
 
     // Authorization: must be either the organizer or a registered participant

@@ -269,6 +269,88 @@ const outlookCalendarUrl = (event) => {
   return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`;
 };
 
+const findMerchandiseVariantMatch = (variants = [], selectedVariant) => {
+  if (!Array.isArray(variants) || variants.length === 0 || !selectedVariant) {
+    return { index: -1, variant: null };
+  }
+
+  const selectedSize = typeof selectedVariant === 'object' ? selectedVariant.size : null;
+  const selectedColor = typeof selectedVariant === 'object' ? selectedVariant.color : null;
+  const selectedName = typeof selectedVariant === 'string' ? selectedVariant : selectedVariant?.name;
+
+  const index = variants.findIndex((variant) => {
+    if (selectedSize && selectedColor) {
+      return variant.size === selectedSize && variant.color === selectedColor;
+    }
+    const variantName = [variant.size, variant.color].filter(Boolean).join(' - ');
+    return variantName === selectedName;
+  });
+
+  return { index, variant: index === -1 ? null : variants[index] };
+};
+
+const adjustMerchandiseStock = async (EventModel, event, selectedVariant, delta) => {
+  const variants = Array.isArray(event.merchandiseDetails?.variants)
+    ? event.merchandiseDetails.variants
+    : [];
+
+  if (variants.length > 0) {
+    const { index, variant } = findMerchandiseVariantMatch(variants, selectedVariant);
+    if (index === -1 || !variant) {
+      return { ok: false, message: 'Selected merchandise variant is invalid.' };
+    }
+
+    if (variant.size && variant.color) {
+      const elemMatch = { size: variant.size, color: variant.color };
+      if (delta < 0) elemMatch.stockQuantity = { $gte: Math.abs(delta) };
+      const updated = await EventModel.findOneAndUpdate(
+        { _id: event._id, 'merchandiseDetails.variants': { $elemMatch: elemMatch } },
+        {
+          $inc: {
+            'merchandiseDetails.variants.$.stockQuantity': delta,
+            'merchandiseDetails.stockQuantity': delta,
+          },
+        },
+        { new: true }
+      );
+      if (!updated) {
+        return { ok: false, message: 'Insufficient stock available.' };
+      }
+      return { ok: true, event: updated };
+    }
+
+    const stockPath = `merchandiseDetails.variants.${index}.stockQuantity`;
+    const filter = { _id: event._id };
+    if (delta < 0) filter[stockPath] = { $gte: Math.abs(delta) };
+    const updated = await EventModel.findOneAndUpdate(
+      filter,
+      {
+        $inc: {
+          [stockPath]: delta,
+          'merchandiseDetails.stockQuantity': delta,
+        },
+      },
+      { new: true }
+    );
+    if (!updated) {
+      return { ok: false, message: 'Insufficient stock available.' };
+    }
+    return { ok: true, event: updated };
+  }
+
+  const filter = { _id: event._id };
+  if (delta < 0) filter['merchandiseDetails.stockQuantity'] = { $gte: Math.abs(delta) };
+  const updated = await EventModel.findOneAndUpdate(
+    filter,
+    { $inc: { 'merchandiseDetails.stockQuantity': delta } },
+    { new: true }
+  );
+  if (!updated) {
+    return { ok: false, message: 'Insufficient stock available.' };
+  }
+  return { ok: true, event: updated };
+};
+
 module.exports = {
   generateTicketId,
   sendEmail,
@@ -280,5 +362,7 @@ module.exports = {
   calculateEventStats,
   generateICSContent,
   googleCalendarUrl,
-  outlookCalendarUrl
+  outlookCalendarUrl,
+  findMerchandiseVariantMatch,
+  adjustMerchandiseStock
 };

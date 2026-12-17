@@ -9,6 +9,10 @@ const crypto = require("crypto");
 const path = require("path");
 const transporter = require("../config/email");
 const QRCode = require("qrcode");
+const {
+  findMerchandiseVariantMatch,
+  adjustMerchandiseStock,
+} = require("../utils/helpers");
 
 function formatUtcPlus530(dateValue) {
   const date = new Date(dateValue);
@@ -341,23 +345,11 @@ const registerForEvent = async (req, res) => {
           return res.status(400).json({ message: "Please select a merchandise variant." });
         }
 
-        const selectedSize = typeof selectedVariant === 'object' ? selectedVariant.size : null;
-        const selectedColor = typeof selectedVariant === 'object' ? selectedVariant.color : null;
-        const selectedName = typeof selectedVariant === 'string' ? selectedVariant : selectedVariant?.name;
-
-        const variantIndex = variants.findIndex((variant) => {
-          if (selectedSize && selectedColor) {
-            return variant.size === selectedSize && variant.color === selectedColor;
-          }
-          const variantName = [variant.size, variant.color].filter(Boolean).join(' - ');
-          return variantName === selectedName;
-        });
-
-        if (variantIndex === -1) {
+        const { index: variantIndex, variant: selected } = findMerchandiseVariantMatch(variants, selectedVariant);
+        if (variantIndex === -1 || !selected) {
           return res.status(400).json({ message: "Selected merchandise variant is invalid." });
         }
 
-        const selected = variants[variantIndex];
         if ((selected.stockQuantity ?? 0) < requestedQty) {
           return res.status(400).json({ message: "Insufficient stock available." });
         }
@@ -377,49 +369,89 @@ const registerForEvent = async (req, res) => {
       }
     }
 
+    const selectedVariant = merchandiseVariant || merchandiseDetails?.variant || {};
+    const requestedQty = Number(quantity ?? merchandiseDetails?.quantity ?? 1);
+    const isPaidEvent = Number(event.registrationFee || 0) > 0;
+    const shouldGenerateTicketNow = !isPaidEvent;
+    const shouldDecrementFreeMerchStock = event.eventType === 'Merchandise' && !isPaidEvent;
+
+    let decrementedStock = false;
+    const rollbackStock = async () => {
+      if (decrementedStock) {
+        decrementedStock = false;
+        await adjustMerchandiseStock(Event, event, selectedVariant, requestedQty);
+      }
+    };
+
+    if (shouldDecrementFreeMerchStock) {
+      const stockResult = await adjustMerchandiseStock(Event, event, selectedVariant, -requestedQty);
+      if (!stockResult.ok) {
+        return res.status(400).json({ message: stockResult.message });
+      }
+      decrementedStock = true;
+    }
+
     // Generate ticket ID with retry on duplicate key collision
     let registration;
     let attempts = 0;
-    const isPaidEvent = Number(event.registrationFee || 0) > 0;
-    const shouldGenerateTicketNow = !isPaidEvent;
 
-    while (attempts < 3) {
-      try {
-        let ticketId;
-        let qrCode;
-        if (shouldGenerateTicketNow) {
-          ticketId = `TKT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-          const qrPayload = JSON.stringify({ ticketId, eventId, participantId: req.user.sub });
-          qrCode = await QRCode.toDataURL(qrPayload);
-        }
-
-        const selectedVariant = merchandiseVariant || merchandiseDetails?.variant || {};
-        const requestedQty = Number(quantity ?? merchandiseDetails?.quantity ?? 1);
-
-        registration = await Registration.create({
-          participant: req.user.sub,
-          event: eventId,
-          ticketId,
-          qrCode,
-          formResponses: normalizedFormResponses,
-          merchandiseVariant: selectedVariant,
-          quantity: requestedQty,
-          paymentStatus: isPaidEvent ? 'Pending' : 'Completed',
-          paymentAmount: event.registrationFee * requestedQty,
-          paymentApprovalStatus: isPaidEvent ? 'Pending' : 'Approved',
-          status: 'Registered'
-        });
-        break; // Success
-      } catch (err) {
-        if (err.code === 11000) {
-          attempts++;
-          if (attempts >= 3) {
-            return res.status(500).json({ message: "Unable to generate unique ticket." });
+    try {
+      while (attempts < 3) {
+        try {
+          let ticketId;
+          let qrCode;
+          if (shouldGenerateTicketNow) {
+            ticketId = `TKT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+            const qrPayload = JSON.stringify({ ticketId, eventId, participantId: req.user.sub });
+            qrCode = await QRCode.toDataURL(qrPayload);
           }
-        } else {
-          throw err;
+
+          registration = await Registration.create({
+            participant: req.user.sub,
+            event: eventId,
+            ticketId,
+            qrCode,
+            formResponses: normalizedFormResponses,
+            merchandiseVariant: selectedVariant,
+            quantity: requestedQty,
+            paymentStatus: isPaidEvent ? 'Pending' : 'Completed',
+            paymentAmount: event.registrationFee * requestedQty,
+            paymentApprovalStatus: isPaidEvent ? 'Pending' : 'Approved',
+            status: 'Registered'
+          });
+          break; // Success
+        } catch (err) {
+          if (err.code === 11000 && err.keyPattern?.ticketId) {
+            attempts++;
+            if (attempts >= 3) {
+              await rollbackStock();
+              return res.status(500).json({ message: "Unable to generate unique ticket." });
+            }
+          } else if (err.code === 11000) {
+            await rollbackStock();
+            return res.status(400).json({ message: "You are already registered for this event" });
+          } else {
+            throw err;
+          }
         }
       }
+
+      // Guard against concurrent registrations exceeding registrationLimit
+      if (event.registrationLimit && registration) {
+        const activeRank = await Registration.countDocuments({
+          event: eventId,
+          status: { $in: ['Registered', 'Completed'] },
+          _id: { $lte: registration._id }
+        });
+        if (activeRank > event.registrationLimit) {
+          await Registration.findByIdAndDelete(registration._id);
+          await rollbackStock();
+          return res.status(400).json({ message: "Registration limit reached" });
+        }
+      }
+    } catch (creationErr) {
+      await rollbackStock();
+      throw creationErr;
     }
 
     // Send confirmation email immediately only when QR is generated now
@@ -553,17 +585,31 @@ const uploadMerchandisePaymentProof = async (req, res) => {
       return res.status(400).json({ message: 'Payment already approved for this order.' });
     }
 
+    if (registration.status === 'Rejected' && registration.event.registrationLimit) {
+      const currentRegistrations = await Registration.countDocuments({
+        event: registration.event._id,
+        status: { $in: ['Registered', 'Completed'] }
+      });
+      if (currentRegistrations >= registration.event.registrationLimit) {
+        return res.status(400).json({ message: 'Registration limit reached; cannot resubmit payment proof.' });
+      }
+    }
+
     registration.paymentProofUrl = getUploadedFileUrl(req, req.file.path);
     registration.paymentProofUploadedAt = new Date();
     registration.paymentApprovalStatus = 'Pending';
     registration.paymentApprovalRemark = '';
     registration.paymentStatus = 'Pending';
+    if (registration.status === 'Rejected') {
+      registration.status = 'Registered';
+    }
     await registration.save();
 
     return res.status(200).json({
       message: 'Payment proof uploaded. Awaiting organizer approval.',
       registration: {
         id: registration._id,
+        status: registration.status,
         paymentProofUrl: registration.paymentProofUrl,
         paymentApprovalStatus: registration.paymentApprovalStatus,
         paymentStatus: registration.paymentStatus

@@ -1,6 +1,29 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
+const resolveAuthenticatedUser = async (token) => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    const err = new Error("JWT secret not configured");
+    err.statusCode = 500;
+    throw err;
+  }
+
+  const payload = jwt.verify(token, secret);
+
+  // Enforce organizer disable: reject token if organizer account is not approved
+  if (payload.role === 'organizer') {
+    const user = await User.findById(payload.sub).populate('organizerProfile');
+    if (!user || !user.organizerProfile || user.organizerProfile.isApproved === false) {
+      const err = new Error("Account disabled");
+      err.statusCode = 403;
+      throw err;
+    }
+  }
+
+  return payload;
+};
+
 const verifyToken = async (req, res, next) => {
   try {
     const header = req.headers.authorization || "";
@@ -10,38 +33,23 @@ const verifyToken = async (req, res, next) => {
       return res.status(401).json({ message: "Authorization token missing" });
     }
 
-    const secret = process.env.JWT_SECRET;
-    if (!secret) {
-      return res.status(500).json({ message: "JWT secret not configured" });
-    }
-
-    const payload = jwt.verify(token, secret);
-
-    // Enforce organizer disable: reject token if organizer account is not approved
-    if (payload.role === 'organizer') {
-      const user = await User.findById(payload.sub).populate('organizerProfile');
-      if (!user || !user.organizerProfile || user.organizerProfile.isApproved === false) {
-        return res.status(403).json({ message: "Account disabled" });
-      }
-    }
-
-    req.user = payload;
+    req.user = await resolveAuthenticatedUser(token);
     return next();
   } catch (error) {
-    return res.status(401).json({ message: "Invalid or expired token" });
+    return res.status(error.statusCode || 401).json({ message: error.message || "Invalid or expired token" });
   }
 };
 
-const optionalVerifyToken = (req, res, next) => {
+const optionalVerifyToken = async (req, res, next) => {
   try {
     const header = req.headers.authorization || "";
     const [type, token] = header.split(" ");
 
     if (type === "Bearer" && token && process.env.JWT_SECRET) {
       try {
-        req.user = jwt.verify(token, process.env.JWT_SECRET);
+        req.user = await resolveAuthenticatedUser(token);
       } catch (err) {
-        // Invalid token — treat as unauthenticated
+        // Invalid token or disabled organizer — treat as unauthenticated
         req.user = null;
       }
     }
@@ -59,4 +67,4 @@ const checkRole = (roles = []) => (req, res, next) => {
   return next();
 };
 
-module.exports = { verifyToken, optionalVerifyToken, checkRole };
+module.exports = { verifyToken, optionalVerifyToken, checkRole, resolveAuthenticatedUser };
