@@ -337,10 +337,10 @@ export default function EventDetail() {
             {event.eventType === 'Normal' && event.customFormSchema?.length > 0 && (
               <fieldset style={{ marginBottom: '1rem' }}>
                 <legend>Registration Form</legend>
-                {event.customFormSchema
+                {[...event.customFormSchema]
                   .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-                  .map((field) => (
-                    <div className="form-group" key={field.label}>
+                  .map((field, fieldIndex) => (
+                    <div className="form-group" key={`${field.label}-${fieldIndex}`}>
                       <label className="form-label">
                         {field.label}{field.required && <span className="form-required"> *</span>}
                       </label>

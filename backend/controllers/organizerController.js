@@ -7,7 +7,7 @@ const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const QRCode = require("qrcode");
 const transporter = require("../config/email");
-const { adjustMerchandiseStock } = require("../utils/helpers");
+const { adjustMerchandiseStock, escapeCsvCell } = require("../utils/helpers");
 
 function formatUtcPlus530(dateValue) {
   const date = new Date(dateValue);
@@ -546,25 +546,29 @@ const exportParticipantsCSV = async (req, res) => {
       .sort({ registrationDate: -1 });
 
     // Build CSV content
-    const headers = ['Ticket ID', 'Name', 'Email', 'Contact Number', 'Registration Date', 'Payment Status', 'Amount', 'Status', 'Attended'];
-    const csvRows = [headers.join(',')];
+    const headers = ['Ticket ID', 'Name', 'Email', 'Contact Number', 'Registration Date', 'Payment Status', 'Amount', 'Status', 'Attended', 'Details'];
+    const csvRows = [headers.map(escapeCsvCell).join(',')];
 
     registrations.forEach(reg => {
       const profile = reg.participant?.participantProfile;
       const name = profile ? `${profile.firstName} ${profile.lastName}` : 'Unknown';
       const contactNumber = profile?.contactNumber || '';
+      const details = event.eventType === 'Merchandise'
+        ? `${reg.merchandiseVariant?.size || ''} ${reg.merchandiseVariant?.color || ''} x${reg.quantity || 1}`.trim()
+        : (reg.formResponses && Object.keys(reg.formResponses).length > 0 ? JSON.stringify(reg.formResponses) : '');
       const row = [
-        reg.ticketId,
-        `"${name}"`,
+        reg.ticketId || '',
+        name,
         reg.participant?.email || '',
         contactNumber,
         new Date(reg.registrationDate).toISOString(),
         reg.paymentStatus,
         reg.paymentAmount || 0,
         reg.status,
-        reg.attended ? 'Yes' : 'No'
+        reg.attended ? 'Yes' : 'No',
+        details
       ];
-      csvRows.push(row.join(','));
+      csvRows.push(row.map(escapeCsvCell).join(','));
     });
 
     const csvContent = csvRows.join('\n');
@@ -857,7 +861,7 @@ const exportAttendanceCSV = async (req, res) => {
       .sort({ attended: -1, registrationDate: 1 });
 
     const headers = ['Ticket ID', 'Name', 'Email', 'Contact', 'Type', 'Attended', 'Attendance Time (UTC+5:30)', 'Reg Status'];
-    const csvRows = [headers.join(',')];
+    const csvRows = [headers.map(escapeCsvCell).join(',')];
 
     registrations.forEach(reg => {
       const profile = reg.participant?.participantProfile;
@@ -865,15 +869,15 @@ const exportAttendanceCSV = async (req, res) => {
       const attendanceTime = reg.attended && reg.attendanceTimestamp ? formatUtcPlus530(reg.attendanceTimestamp) : '';
       const row = [
         reg.ticketId || '',
-        `"${name}"`,
+        name,
         reg.participant?.email || '',
         profile?.contactNumber || '',
         profile?.participantType || '',
         reg.attended ? 'Yes' : 'No',
-        `"${attendanceTime}"`,
+        attendanceTime,
         reg.status
       ];
-      csvRows.push(row.join(','));
+      csvRows.push(row.map(escapeCsvCell).join(','));
     });
 
     const csvContent = csvRows.join('\n');

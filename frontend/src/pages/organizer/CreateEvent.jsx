@@ -107,12 +107,34 @@ export default function CreateEvent() {
 
     try {
       const customFormSchema = customFormFields.map((f, i) => ({
-        label: f.label, fieldType: f.fieldType, required: f.required,
+        label: f.label.trim(), fieldType: f.fieldType, required: f.required,
         options: OPTION_BASED_FIELD_TYPES.includes(f.fieldType)
-          ? f.options.split(',').map((o) => o.trim()).filter(Boolean)
+          ? getFieldOptions(f.options)
           : [],
         order: i,
       }));
+
+      if (form.eventType === 'Normal' && customFormSchema.length > 0) {
+        if (customFormSchema.some((f) => !f.label)) {
+          setError('Every custom form field must have a non-empty label.');
+          setSubmitting(false);
+          return;
+        }
+        const labels = customFormSchema.map((f) => f.label.toLowerCase());
+        if (new Set(labels).size !== labels.length) {
+          setError('Custom form field labels must be unique.');
+          setSubmitting(false);
+          return;
+        }
+        const missingOptionsField = customFormSchema.find(
+          (f) => ['dropdown', 'radio'].includes(f.fieldType) && f.options.length === 0
+        );
+        if (missingOptionsField) {
+          setError(`Field "${missingOptionsField.label}" requires at least one option.`);
+          setSubmitting(false);
+          return;
+        }
+      }
 
       const payload = {
         ...form,

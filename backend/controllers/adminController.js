@@ -3,6 +3,8 @@ const OrganizerProfile = require("../models/Organizer");
 const Event = require("../models/Event");
 const Registration = require("../models/Registration");
 const PasswordResetRequest = require("../models/PasswordResetRequest");
+const Message = require("../models/Message");
+const ParticipantProfile = require("../models/Participant");
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 
@@ -19,8 +21,8 @@ const createOrganizer = async (req, res) => {
       return res.status(400).json({ message: "Description is required." });
     }
 
-    // Use contactEmail as the login email
-    const organizerEmail = contactEmail.trim();
+    // Use contactEmail (lowercased) as the login email
+    const organizerEmail = contactEmail.trim().toLowerCase();
     const autoPassword = crypto.randomBytes(8).toString('hex');
 
     // Check if email already exists
@@ -136,6 +138,9 @@ const toggleOrganizerStatus = async (req, res) => {
     }
 
     const profile = organizer.organizerProfile;
+    if (!profile) {
+      return res.status(404).json({ message: "Organizer profile not found" });
+    }
     profile.isApproved = !profile.isApproved;
     await profile.save();
 
@@ -160,13 +165,21 @@ const deleteOrganizer = async (req, res) => {
       return res.status(404).json({ message: "Organizer not found" });
     }
 
-    // Cascade: delete all events by this organizer and their registrations
+    // Cascade: delete all events by this organizer, their registrations, and forum messages
     const organizerEvents = await Event.find({ organizer: id }).select('_id');
     const eventIds = organizerEvents.map(e => e._id);
     if (eventIds.length > 0) {
+      await Message.deleteMany({ event: { $in: eventIds } });
       await Registration.deleteMany({ event: { $in: eventIds } });
       await Event.deleteMany({ organizer: id });
     }
+
+    // Remove organizer password reset requests and participant follow references
+    await PasswordResetRequest.deleteMany({ organizer: id });
+    await ParticipantProfile.updateMany(
+      { followedClubs: id },
+      { $pull: { followedClubs: id } }
+    );
 
     // Delete organizer profile
     if (organizer.organizerProfile) {

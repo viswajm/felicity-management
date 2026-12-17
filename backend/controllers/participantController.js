@@ -282,13 +282,13 @@ const registerForEvent = async (req, res) => {
       return res.status(400).json({ message: "Registration deadline has passed" });
     }
 
-    // Check if already registered
+    // Check if already registered (allow re-registration if prior registration was Cancelled or Rejected)
     const existingRegistration = await Registration.findOne({
       participant: req.user.sub,
       event: eventId
     });
 
-    if (existingRegistration) {
+    if (existingRegistration && !['Cancelled', 'Rejected'].includes(existingRegistration.status)) {
       return res.status(400).json({ message: "You are already registered for this event" });
     }
 
@@ -406,7 +406,7 @@ const registerForEvent = async (req, res) => {
             qrCode = await QRCode.toDataURL(qrPayload);
           }
 
-          registration = await Registration.create({
+          const regFields = {
             participant: req.user.sub,
             event: eventId,
             ticketId,
@@ -417,8 +417,23 @@ const registerForEvent = async (req, res) => {
             paymentStatus: isPaidEvent ? 'Pending' : 'Completed',
             paymentAmount: event.registrationFee * requestedQty,
             paymentApprovalStatus: isPaidEvent ? 'Pending' : 'Approved',
-            status: 'Registered'
-          });
+            paymentProofUrl: null,
+            paymentProofUploadedAt: null,
+            paymentApprovalRemark: '',
+            paymentApprovedAt: null,
+            status: 'Registered',
+            registrationDate: new Date(),
+            attended: false,
+            attendanceTimestamp: null,
+            attendanceAuditLog: []
+          };
+
+          if (existingRegistration) {
+            Object.assign(existingRegistration, regFields);
+            registration = await existingRegistration.save();
+          } else {
+            registration = await Registration.create(regFields);
+          }
           break; // Success
         } catch (err) {
           if (err.code === 11000 && err.keyPattern?.ticketId) {
@@ -697,17 +712,17 @@ const getOrganizerDetails = async (req, res) => {
 
     const organizer = await User.findById(id).populate('organizerProfile');
     
-    if (!organizer || organizer.role !== 'organizer') {
+    if (!organizer || organizer.role !== 'organizer' || !organizer.organizerProfile || organizer.organizerProfile.isApproved === false) {
       return res.status(404).json({ message: "Organizer not found" });
     }
 
-    // Get upcoming and past events
+    // Get upcoming (including ongoing) and past events
     const now = new Date();
     const upcomingEvents = await Event.find({
       organizer: id,
       status: { $in: ['Published', 'Ongoing'] },
-      startDate: { $gte: now }
-    }).select('title eventType startDate registrationDeadline');
+      endDate: { $gte: now }
+    }).select('title eventType startDate endDate registrationDeadline status');
 
     const pastEvents = await Event.find({
       organizer: id,
@@ -740,28 +755,42 @@ const toggleFollowOrganizer = async (req, res) => {
       return res.status(400).json({ message: "Organizer ID is required" });
     }
 
+    if (!mongoose.Types.ObjectId.isValid(organizerId)) {
+      return res.status(400).json({ message: "Invalid Organizer ID" });
+    }
+
+    const targetOrganizer = await User.findById(organizerId).populate('organizerProfile');
+    if (!targetOrganizer || targetOrganizer.role !== 'organizer' || !targetOrganizer.organizerProfile || targetOrganizer.organizerProfile.isApproved === false) {
+      return res.status(404).json({ message: "Organizer not found" });
+    }
+
     const user = await User.findById(req.user.sub);
-    const profile = await ParticipantProfile.findById(user.participantProfile);
+    const profile = user && user.participantProfile
+      ? await ParticipantProfile.findById(user.participantProfile)
+      : null;
 
     if (!profile) {
       return res.status(404).json({ message: "Profile not found" });
     }
 
-    const index = profile.followedClubs.findIndex(
-      id => id.toString() === organizerId
+    const isFollowing = profile.followedClubs.some(
+      id => id.toString() === String(organizerId)
     );
-    
-    if (index !== -1) {
-      // Unfollow
-      profile.followedClubs.splice(index, 1);
-      await profile.save();
+    const orgObjectId = new mongoose.Types.ObjectId(organizerId);
+
+    if (isFollowing) {
+      await ParticipantProfile.updateOne(
+        { _id: profile._id },
+        { $pull: { followedClubs: orgObjectId } }
+      );
       return res.status(200).json({ message: "Unfollowed successfully", following: false });
-    } else {
-      // Follow
-      profile.followedClubs.push(new mongoose.Types.ObjectId(organizerId));
-      await profile.save();
-      return res.status(200).json({ message: "Followed successfully", following: true });
     }
+
+    await ParticipantProfile.updateOne(
+      { _id: profile._id },
+      { $addToSet: { followedClubs: orgObjectId } }
+    );
+    return res.status(200).json({ message: "Followed successfully", following: true });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: error.message || "Failed to update follow status" });

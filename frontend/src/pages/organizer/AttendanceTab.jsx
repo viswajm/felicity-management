@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Html5QrcodeScanner, Html5Qrcode } from 'html5-qrcode';
 import api from '../../api/axios';
 import { downloadCsv } from '../../utils/exportCsv';
@@ -23,6 +23,7 @@ function QRScanPanel({ eventId, onScanSuccess }) {
     const [cameraActive, setCameraActive] = useState(false);
     const [scanResult, setScanResult] = useState(null); // { type: 'success'|'error'|'duplicate', message, detail }
     const [scanning, setScanning] = useState(false);
+    const scanningRef = useRef(false);
     const fileInputRef = useRef(null);
 
     const startSuccessCooldown = useCallback(() => {
@@ -37,7 +38,8 @@ function QRScanPanel({ eventId, onScanSuccess }) {
     }, []);
 
     const sendPayload = useCallback(async (payload) => {
-        if (scanning) return;
+        if (scanningRef.current) return;
+        scanningRef.current = true;
         setScanning(true);
         setScanResult(null);
         try {
@@ -67,9 +69,10 @@ function QRScanPanel({ eventId, onScanSuccess }) {
                 setScanResult({ type: 'error', message: msg });
             }
         } finally {
+            scanningRef.current = false;
             setScanning(false);
         }
-    }, [eventId, onScanSuccess, scanning, startSuccessCooldown]);
+    }, [eventId, onScanSuccess, startSuccessCooldown]);
 
     // Start camera scanner
     const startCamera = useCallback(() => {
@@ -292,11 +295,13 @@ function AuditLogModal({ registration, onClose }) {
 function buildSearchRegex(raw) {
     const trimmed = raw.trim();
     if (!trimmed) return null;
+    const literalFallback = () => new RegExp(trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    if (trimmed.length > 100) return literalFallback();
     try {
         return new RegExp(trimmed, 'i');
     } catch {
         // Invalid regex pattern — escape it and use as a literal substring match
-        return new RegExp(trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        return literalFallback();
     }
 }
 
@@ -321,24 +326,22 @@ function TicketLookupPanel({ attendees, onSuccess }) {
     const [query, setQuery] = useState('');
     const [reason, setReason] = useState('');
     const [actionId, setActionId] = useState(null); // registrationId currently being saved
-    const [results, setResults] = useState([]);
     const [flashMap, setFlashMap] = useState({});   // { [id]: { type, message } }
 
-    const regex = buildSearchRegex(query);
+    const regex = useMemo(() => buildSearchRegex(query), [query]);
+
+    const results = useMemo(() => {
+        if (!regex) return [];
+        return attendees.filter(r =>
+            regex.test(r.ticketId) ||
+            regex.test(r.participantName) ||
+            regex.test(r.email)
+        );
+    }, [attendees, regex]);
 
     function handleSearch(e) {
-        const val = e.target.value;
-        setQuery(val);
+        setQuery(e.target.value);
         setFlashMap({});
-        const re = buildSearchRegex(val);
-        if (!re) { setResults([]); return; }
-        setResults(
-            attendees.filter(r =>
-                re.test(r.ticketId) ||
-                re.test(r.participantName) ||
-                re.test(r.email)
-            )
-        );
     }
 
     async function handleMark(reg, attended) {
@@ -371,7 +374,6 @@ function TicketLookupPanel({ attendees, onSuccess }) {
     function handleClear() {
         setQuery('');
         setReason('');
-        setResults([]);
         setFlashMap({});
     }
 

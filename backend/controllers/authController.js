@@ -54,10 +54,11 @@ const register = async (req, res) => {
     const participantType = isIIITEmail ? "IIIT" : "Non-IIIT";
 
     // Validate college name for non-IIIT participants
-    if (!isIIITEmail && !collegeName) {
+    const normalizedCollege = collegeName ? String(collegeName).trim() : "";
+    if (!isIIITEmail && !normalizedCollege) {
       return res.status(400).json({ message: "College/Organization name is required for non-IIIT participants" });
     }
-    else if (!isIIITEmail && collegeName == "IIIT Hyderabad") {
+    if (!isIIITEmail && normalizedCollege.toLowerCase() === "iiit hyderabad") {
       return res.status(400).json({ message: "College/Organization name cannot be IIIT Hyderabad for non-IIIT participants" });
     }
 

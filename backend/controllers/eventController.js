@@ -96,6 +96,41 @@ function validateMerchandiseDetails(merchandiseDetails) {
   return null;
 }
 
+function validateCustomFormSchema(customFormSchema) {
+  if (!Array.isArray(customFormSchema) || customFormSchema.length === 0) return null;
+  const seenLabels = new Set();
+  for (const field of customFormSchema) {
+    const label = typeof field?.label === 'string' ? field.label.trim() : '';
+    if (!label) {
+      return 'Every custom form field must have a non-empty label.';
+    }
+    const normalized = label.toLowerCase();
+    if (seenLabels.has(normalized)) {
+      return `Duplicate custom form field label: "${label}".`;
+    }
+    seenLabels.add(normalized);
+    if (['dropdown', 'radio'].includes(field.fieldType)) {
+      const opts = Array.isArray(field.options) ? field.options.filter(Boolean) : [];
+      if (opts.length === 0) {
+        return `Custom form field "${label}" must have at least one option.`;
+      }
+    }
+  }
+  return null;
+}
+
+async function notifyDiscordOnPublish(event) {
+  try {
+    const organizerUser = await User.findById(event.organizer).populate('organizerProfile');
+    const webhookUrl = organizerUser && organizerUser.organizerProfile
+      ? organizerUser.organizerProfile.discordWebhook
+      : null;
+    await sendDiscordWebhook(webhookUrl, event);
+  } catch (webhookErr) {
+    console.error('Discord webhook failed:', webhookErr.message);
+  }
+}
+
 // Create a new event (Organizer only)
 const createEvent = async (req, res) => {
   try {
@@ -135,12 +170,24 @@ const createEvent = async (req, res) => {
       return res.status(400).json({ message: 'Registration deadline must be before event start date.' });
     }
 
+    if (Number.isNaN(Number(registrationLimit)) || Number(registrationLimit) < 1) {
+      return res.status(400).json({ message: 'Registration limit must be at least 1.' });
+    }
+    if (Number.isNaN(Number(registrationFee)) || Number(registrationFee) < 0) {
+      return res.status(400).json({ message: 'Registration fee must be 0 or greater.' });
+    }
+
     let normalizedMerchandiseDetails = {};
     if (eventType === 'Merchandise') {
       normalizedMerchandiseDetails = normalizeMerchandiseDetails(merchandiseDetails || {});
       const merchandiseError = validateMerchandiseDetails(normalizedMerchandiseDetails);
       if (merchandiseError) {
         return res.status(400).json({ message: merchandiseError });
+      }
+    } else if (eventType === 'Normal') {
+      const formError = validateCustomFormSchema(customFormSchema);
+      if (formError) {
+        return res.status(400).json({ message: formError });
       }
     }
 
@@ -187,6 +234,7 @@ const getAllEvents = async (req, res) => {
       startDateFrom,
       startDateTo,
       organizerId,
+      organizers,
       status,
       limit = 50,
       tags,
@@ -240,7 +288,12 @@ const getAllEvents = async (req, res) => {
       if (toBound) query.startDate.$lte = toBound;
     }
 
-    if (organizer) {
+    if (organizers) {
+      const orgList = String(organizers).split(',').map(id => id.trim()).filter(Boolean);
+      if (orgList.length > 0) {
+        query.organizer = { $in: orgList };
+      }
+    } else if (organizer) {
       query.organizer = organizer;
     } else if (organizerId) {
       query.organizer = organizerId;
@@ -583,6 +636,12 @@ const updateEvent = async (req, res) => {
         updates.merchandiseDetails = normalizedMerchandise;
         updates.customFormSchema = [];
       } else if (nextEventType === 'Normal') {
+        if (updates.customFormSchema !== undefined) {
+          const formError = validateCustomFormSchema(updates.customFormSchema);
+          if (formError) {
+            return res.status(400).json({ message: formError });
+          }
+        }
         updates.merchandiseDetails = {};
       }
     }
@@ -610,15 +669,7 @@ const updateEvent = async (req, res) => {
 
     // Send Discord webhook notification on Draft → Published transition
     if (wasDraft && isPublishing) {
-      try {
-        const organizerUser = await User.findById(event.organizer).populate('organizerProfile');
-        const webhookUrl = organizerUser && organizerUser.organizerProfile
-          ? organizerUser.organizerProfile.discordWebhook
-          : null;
-        await sendDiscordWebhook(webhookUrl, event);
-      } catch (webhookErr) {
-        console.error('Discord webhook failed:', webhookErr.message);
-      }
+      await notifyDiscordOnPublish(event);
     }
 
     return res.status(200).json({ message: "Event updated successfully", event });
@@ -731,6 +782,8 @@ const publishEvent = async (req, res) => {
 
     event.status = 'Published';
     await event.save();
+
+    await notifyDiscordOnPublish(event);
 
     return res.status(200).json({ message: "Event published successfully", event });
   } catch (error) {

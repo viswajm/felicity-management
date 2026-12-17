@@ -195,8 +195,9 @@ const deleteMessage = async (req, res) => {
 
     const isOrganizer = await isEventOrganizer(userId, eventId);
     const isAuthor = message.author.toString() === userId;
+    const isAdmin = req.user.role === 'admin';
 
-    if (!isOrganizer && !isAuthor) {
+    if (!isOrganizer && !isAuthor && !isAdmin) {
       return res.status(403).json({ message: 'You are not authorized to delete this message.' });
     }
 
@@ -300,8 +301,8 @@ const toggleReaction = async (req, res) => {
     const userId = req.user.sub;
     const { emoji } = req.body;
 
-    if (!emoji) {
-      return res.status(400).json({ message: 'Emoji is required.' });
+    if (!emoji || typeof emoji !== 'string' || emoji.includes('.') || emoji.includes('$')) {
+      return res.status(400).json({ message: 'Valid emoji is required.' });
     }
 
     const message = await Message.findById(messageId);
@@ -316,28 +317,32 @@ const toggleReaction = async (req, res) => {
       return res.status(403).json({ message: 'You must be registered for this event to react.' });
     }
 
-    const currentReactions = message.reactions.get(emoji) || [];
-    // Find existing reaction by comparing string representations
-    const userIndex = currentReactions.findIndex(id => id.toString() === userId);
+    const userObjectId = new mongoose.Types.ObjectId(userId);
+    const reactionPath = `reactions.${emoji}`;
 
-    if (userIndex > -1) {
-      currentReactions.splice(userIndex, 1);
-    } else {
-      currentReactions.push(new mongoose.Types.ObjectId(userId));
+    // Atomically remove if present, otherwise atomically add
+    let updatedMessage = await Message.findOneAndUpdate(
+      { _id: messageId, [reactionPath]: userObjectId },
+      { $pull: { [reactionPath]: userObjectId } },
+      { new: true }
+    );
+    if (!updatedMessage) {
+      updatedMessage = await Message.findOneAndUpdate(
+        { _id: messageId },
+        { $addToSet: { [reactionPath]: userObjectId } },
+        { new: true }
+      );
     }
 
-    if (currentReactions.length === 0) {
-      message.reactions.delete(emoji);
-    } else {
-      message.reactions.set(emoji, currentReactions);
-    }
-
-    await message.save();
-
-    // Convert to string-keyed reactions for consistent frontend comparison
+    // Convert to string-keyed reactions (omitting empty arrays) for consistent frontend comparison
     const reactions = {};
-    for (const [em, users] of message.reactions) {
-      reactions[em] = (users || []).map(id => id.toString());
+    if (updatedMessage?.reactions) {
+      for (const [em, users] of updatedMessage.reactions) {
+        const list = (users || []).map(id => id.toString());
+        if (list.length > 0) {
+          reactions[em] = list;
+        }
+      }
     }
 
     const io = req.app.get('io');

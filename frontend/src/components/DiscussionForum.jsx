@@ -37,6 +37,7 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
   const messagesEndRef = useRef(null);
   const socketRef = useRef(null);
   const notificationTimeoutRef = useRef(null);
+  const shouldScrollOnNextMessageRef = useRef(false);
 
   const canPost = isOrganizer || isRegistered;
 
@@ -68,6 +69,7 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
     });
 
     socket.on('new-message', (msg) => {
+      shouldScrollOnNextMessageRef.current = true;
       setMessages(prev => {
         if (prev.some(m => m.id === msg.id)) return prev;
         return [...prev, msg];
@@ -107,15 +109,17 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
     });
 
     return () => {
+      if (notificationTimeoutRef.current) clearTimeout(notificationTimeoutRef.current);
       socket.emit('leave-event-forum', eventId);
       socket.disconnect();
     };
   }, [eventId, fetchMessages, token, user?.id]);
 
-  // Auto-scroll on new messages
+  // Auto-scroll only when new messages arrive or are sent (not on initial load or reaction/pin updates)
   useEffect(() => {
-    if (messagesEndRef.current) {
+    if (shouldScrollOnNextMessageRef.current && messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+      shouldScrollOnNextMessageRef.current = false;
     }
   }, [messages]);
 
@@ -130,6 +134,7 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
 
     setSending(true);
     try {
+      shouldScrollOnNextMessageRef.current = true;
       await api.post(`/events/${eventId}/forum/messages`, {
         content: newMessage.trim(),
         parentMessage: replyTo?.id || null,
@@ -204,9 +209,9 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
     }
   });
 
-  // Pinned messages at top
-  const pinnedMessages = topLevelMessages.filter(m => m.isPinned);
-  const announcements = topLevelMessages.filter(m => m.isAnnouncement && !m.isPinned);
+  // Pinned messages and announcements (including pinned/announced replies) at top
+  const pinnedMessages = messages.filter(m => m.isPinned);
+  const announcements = messages.filter(m => m.isAnnouncement && !m.isPinned);
   const regularMessages = topLevelMessages.filter(m => !m.isPinned && !m.isAnnouncement);
 
   function renderMessage(msg, isReply = false) {
@@ -236,9 +241,11 @@ export default function DiscussionForum({ eventId, isOrganizer = false, isRegist
         <div className="forum-message-content">{msg.content}</div>
 
         {/* Reactions display */}
-        {reactionEntries.length > 0 && (
+        {reactionEntries.filter(([, users]) => (users || []).length > 0).length > 0 && (
           <div className="forum-reactions">
-            {reactionEntries.map(([emoji, users]) => (
+            {reactionEntries
+              .filter(([, users]) => (users || []).length > 0)
+              .map(([emoji, users]) => (
               <button
                 key={emoji}
                 className={`forum-reaction-btn${(users || []).includes(user?.id) ? ' active' : ''}`}

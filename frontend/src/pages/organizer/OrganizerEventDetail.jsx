@@ -28,6 +28,21 @@ function formatDate(d) {
     return formatUtcPlus530DateTime(d);
 }
 
+function formatVariantSummary(variant) {
+    if (!variant) return '—';
+    if (typeof variant === 'string') return variant;
+    if (variant.name) return variant.name;
+    const parts = [variant.size, variant.color].filter(Boolean);
+    return parts.length > 0 ? parts.join(' / ') : '—';
+}
+
+function formatFormResponses(responses) {
+    if (!responses || typeof responses !== 'object') return '—';
+    const entries = Object.entries(responses);
+    if (entries.length === 0) return '—';
+    return entries.map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`).join(' · ');
+}
+
 export default function OrganizerEventDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -219,6 +234,7 @@ export default function OrganizerEventDetail() {
                                         <th>Payment</th>
                                         <th>Status</th>
                                         <th>Attended</th>
+                                        <th>{event.eventType === 'Merchandise' ? 'Order Details' : 'Form Responses'}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -238,6 +254,11 @@ export default function OrganizerEventDetail() {
                                             <td><span className={`badge ${p.paymentStatus === 'Completed' ? 'badge-success' : p.paymentStatus === 'Failed' ? 'badge-danger' : 'badge-warning'}`}>{p.paymentStatus}</span></td>
                                             <td><span className={`badge ${p.status === 'Registered' ? 'badge-success' : p.status === 'Cancelled' || p.status === 'Rejected' ? 'badge-danger' : 'badge-info'}`}>{p.status}</span></td>
                                             <td>{p.attended ? <span className="text-success">✓ Yes</span> : 'No'}</td>
+                                            <td style={{ fontSize: '0.82rem', maxWidth: '240px' }}>
+                                                {event.eventType === 'Merchandise'
+                                                    ? `${formatVariantSummary(p.merchandiseVariant)} × ${p.quantity || 1}`
+                                                    : formatFormResponses(p.formResponses)}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -271,6 +292,7 @@ export default function OrganizerEventDetail() {
                                     <tr>
                                         <th>Name</th>
                                         <th>Email</th>
+                                        <th>Variant</th>
                                         <th>Quantity</th>
                                         <th>Amount</th>
                                         <th>Proof</th>
@@ -283,6 +305,7 @@ export default function OrganizerEventDetail() {
                                         <tr key={order.id}>
                                             <td>{order.participantName}</td>
                                             <td>{order.email}</td>
+                                            <td>{formatVariantSummary(order.merchandiseVariant)}</td>
                                             <td>{order.quantity || 1}</td>
                                             <td>₹{order.paymentAmount ?? 0}</td>
                                             <td>

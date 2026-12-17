@@ -351,6 +351,14 @@ const adjustMerchandiseStock = async (EventModel, event, selectedVariant, delta)
   return { ok: true, event: updated };
 };
 
+const escapeCsvCell = (value) => {
+  let str = value === undefined || value === null ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+};
+
 module.exports = {
   generateTicketId,
   sendEmail,
@@ -364,5 +372,6 @@ module.exports = {
   googleCalendarUrl,
   outlookCalendarUrl,
   findMerchandiseVariantMatch,
-  adjustMerchandiseStock
+  adjustMerchandiseStock,
+  escapeCsvCell
 };

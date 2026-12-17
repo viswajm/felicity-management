@@ -6,7 +6,7 @@ import ErrorBanner from '../../components/ui/ErrorBanner';
 import PageContainer from '../../components/ui/PageContainer';
 import { istLocalInputToUTCISOString, utcToISTLocalInput } from '../../utils/dateTime';
 
-const DRAFT_ONLY = ['title', 'eventType', 'eligibility', 'startDate', 'endDate', 'registrationFee'];
+const DRAFT_ONLY = ['title', 'eventType', 'eligibility', 'startDate', 'endDate', 'registrationFee', 'tags'];
 
 function newField() { return { label: '', fieldType: 'text', required: false, options: '' }; }
 function newVariant() { return { size: '', color: '', stockQuantity: '' }; }
@@ -389,7 +389,7 @@ export default function EditEvent() {
             {customFormFields.map((field, index) => (
               <div key={index} className="card mb-2" style={{ padding: '1rem', opacity: 0.7 }}>
                 <p><strong>{field.label}</strong> ({field.fieldType}){field.required ? ' *' : ''}</p>
-                {field.fieldType === 'dropdown' && field.options && (
+                {OPTION_BASED_FIELD_TYPES.includes(field.fieldType) && field.options && (
                   <p className="text-muted" style={{ fontSize: '0.85rem' }}>Options: {field.options}</p>
                 )}
               </div>

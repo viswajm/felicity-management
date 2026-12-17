@@ -77,20 +77,10 @@ export default function BrowseEvents() {
         if (startDateTo) sharedParams.startDateTo = startDateTo;
 
         if (followedClubsMode && followedClubs.length > 0) {
-          const responses = await Promise.all(
-            followedClubs.map((id) => api.get('/events', { params: { ...sharedParams, organizer: id } }))
-          );
-          const seen = new Set();
-          merged = [];
-          for (const res of responses) {
-            for (const ev of res.data.events || []) {
-              if (!seen.has(ev._id)) { seen.add(ev._id); merged.push(ev); }
-            }
-          }
-        } else {
-          const res = await api.get('/events', { params: sharedParams });
-          merged = res.data.events || [];
+          sharedParams.organizers = followedClubs.join(',');
         }
+        const res = await api.get('/events', { params: sharedParams });
+        const merged = res.data.events || [];
         if (!cancelled) setEvents(merged);
       } catch (err) {
         if (!cancelled) setError(err.response?.data?.message || 'Failed to load events.');
