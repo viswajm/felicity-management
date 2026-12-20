@@ -2,7 +2,6 @@ const mongoose = require('mongoose');
 
 // Organizer Profile (Subclass of User)
 // Represents Clubs / Councils / Fest Teams
-// Each organizer must have these details as per requirements
 const organizerProfileSchema = new mongoose.Schema({
   user: {
     type: mongoose.Schema.Types.ObjectId,
@@ -13,7 +12,7 @@ const organizerProfileSchema = new mongoose.Schema({
   organizationName: {
     type: String,
     required: true,
-    alias: 'organizerName'  // Also called "Organizer Name" in requirements
+    alias: 'organizerName'  // Alias for organizer display name
   },
   description: {
     type: String,

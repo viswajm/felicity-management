@@ -1,7 +1,6 @@
 const mongoose = require('mongoose');
 
 // Participant Profile (Subclass of User)
-// Each participant must have these details as per requirements
 const participantProfileSchema = new mongoose.Schema({
   user: { 
     type: mongoose.Schema.Types.ObjectId, 
@@ -25,7 +24,7 @@ const participantProfileSchema = new mongoose.Schema({
   collegeName: { 
     type: String, 
     required: true,
-    alias: 'organizationName'  // Also called "College / Org Name" in requirements
+    alias: 'organizationName'  // Alias for "College / Org Name"
   },
   contactNumber: { 
     type: String, 
